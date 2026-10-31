@@ -6,7 +6,7 @@ geometry is level-of-detail geometry that arrives and leaves as a camera moves,
 and a collider built from it would be a rock a car drives through at the moment
 the tile behind it swaps -- so the props travel in the tileset's ``extras`` as
 well, the same way the road does, and a game stands them up itself with
-:class:`OpenGLContext.physics.props.PropColliders`.
+:class:`OpenGLContext.physics.props.PropSource`.
 
 What a prop looks like is the caller's: ``prototypes`` maps a kind to the mesh
 it is drawn as. The toolkit generates one kind, because a landscape supplies it
@@ -96,7 +96,7 @@ class PropLayer:
 
         A pile of triangles in a tile does not say where a boulder is, and the
         tile it is in comes and goes. See
-        :class:`OpenGLContext.physics.props.PropColliders`.
+        :class:`OpenGLContext.physics.props.PropSource`.
         """
         return {'props': [one.to_json() for one in self.props]}
 

@@ -6,8 +6,9 @@ it. The table a game stands up travels in the tileset beside the boulders'.
 """
 import numpy as np
 import pytest
-from omi_physics.world import PhysicsWorld
-from OpenGLContext.physics.props import PropColliders
+from OpenGLContext.physics.props import PropSource
+from OpenGLContext.physics.service import Physics
+from OpenGLContext.physics.settings import PhysicsDefinition
 from OpenGLContext.scenegraph.props import props_from_table
 
 from OpenGLContext_editor.bake.bounds import BoundingBox
@@ -132,12 +133,17 @@ class TestStandingOnOne:
         stones = props_from_table(layer.assets()['stones.npz'])
         one = min(stones, key=lambda s: float(np.hypot(s.position[0],
                                                        s.position[2])))
-        world = PhysicsWorld()
-        PropColliders(world, [one], reach=10.0).update(one.position)
-        assert world.live_body_count == 1
-        top = float(world.position[0][1]) + float(
-            world.shapes[world.collider_shape[0]].radius)
-        assert top == pytest.approx(one.position[1] + one.height, abs=0.01)
+        physics = Physics(PhysicsDefinition(mode='inline', colliders='none'))
+        try:
+            physics.add_collider_source(PropSource([one], reach=10.0),
+                                        focus=lambda: tuple(one.position))
+            physics.frame(0.02)
+            x, y, z = (float(v) for v in one.position)
+            hit = physics.raycast((x, y + one.height + 5.0, z), (0.0, -1.0, 0.0))
+            assert hit is not None and hit.body is not None
+            assert hit.point[1] == pytest.approx(one.position[1] + one.height, abs=0.01)
+        finally:
+            physics.close()
 
     def test_and_a_re_bake_strews_the_same_stone(self) -> None:
         one = _world(road=False, seed=5).stones().positions

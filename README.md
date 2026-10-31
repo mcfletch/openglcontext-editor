@@ -368,7 +368,7 @@ written beside the tileset, not only into the pictures:
   a grader took out;
 - every stone travels in a table beside the tileset (`stones.npz`, named with
   its count by `extras.stones`), and a game stands the ones near it up as
-  *domes* with the engine's `PropColliders.baked` — a wheel rides over one, a walker stands on one,
+  *domes* with the engine's `PropSource.baked` — a wheel rides over one, a walker stands on one,
   and a block the size of a stone would be a kerb across the hillside. Its own
   channel rather than the world's `props`, because a boulder has to stop a car
   from a long way off and a stone only has to be there where the wheel is.

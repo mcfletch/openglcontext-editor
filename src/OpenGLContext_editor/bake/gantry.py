@@ -8,7 +8,7 @@ The legs also travel in the tileset's ``extras``, as props. Tile geometry is
 level-of-detail geometry that arrives and leaves as a camera moves, and a car
 that hits a gantry leg has to hit it whatever the streamer is doing, so the
 bodies are stood up from the tileset by
-:class:`OpenGLContext.physics.props.PropColliders` -- the same channel the
+:class:`OpenGLContext.physics.props.PropSource` -- the same channel the
 boulders travel in.
 
 *Where* the gantry belongs is decided in

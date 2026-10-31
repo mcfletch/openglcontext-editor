@@ -19,8 +19,8 @@ on it; drive over one and the wheel rides over it. The stones travel as a
 binary table beside the tileset (``stones.npz``,
 :func:`~OpenGLContext.scenegraph.props.props_table`), which the tileset's
 ``extras.stones`` names with the count, and a game stands the ones near it up
-with :meth:`PropColliders.baked
-<OpenGLContext.physics.props.PropColliders.baked>` -- as a *dome* rather than
+with :meth:`PropSource.baked
+<OpenGLContext.physics.props.PropSource.baked>` -- as a *dome* rather than
 a boulder's box, because a block the size of a stone is a kerb
 across the hillside. What separates the two is what they are for: a boulder is
 an obstacle, held for hundreds of metres around because a car has to be stopped
