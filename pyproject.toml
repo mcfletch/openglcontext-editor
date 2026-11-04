@@ -228,6 +228,9 @@ ignore_errors = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# `tests` is imported by name (`from tests.test_assets_plants import _source`),
+# which needs the project root on the path under any runner, not only `python -m pytest`.
+pythonpath = ["."]
 # The engine ships its GL fixtures as a pytest plugin (`gl_context`, `gl_window`);
 # `meshlod.quality` measures a level by rendering it, so its cases ask for one.
 addopts = "-ra -p OpenGLContext.testing.plugin"
