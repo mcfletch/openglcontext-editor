@@ -41,6 +41,7 @@ answers the same grids with no GL, for a tool that wants the counts and file nam
 | `--bounces N` | 2 | Times each grid is baked. The first is lit by the sky and lights; each later one by the grid before it. |
 | `--window W H` | 64 64 | Size of the offscreen context in pixels. A streamed world chooses its level of detail against the height. |
 | `--lights viewer\|sky` | viewer | `viewer` lights the bake with the engine viewer's sky, low sun and fill. `sky` uses the sky alone, for a world whose own lamps are in its tiles. |
+| `--jobs N` | 1 | Bake this many tiles at once, each in a process with an offscreen context of its own. A probe's capture is held by the Python of its draws, so the GPU has room for several: 6 jobs bake a tile every 30 seconds where one bakes it in 3 minutes. |
 
 From Python, `scene=callable` replaces both: it is called with the loaded world and returns the nodes to light it
 with. `progress(tile, done, total)` is called after each probe.

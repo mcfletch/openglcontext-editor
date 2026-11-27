@@ -15,9 +15,8 @@ import sys
 from collections.abc import Sequence
 from typing import Any
 
-from OpenGLContext.viewer.environment import horizon_background
-
 from OpenGLContext_editor.bake import lightmaps
+from OpenGLContext_editor.bake.lighting import sky_only
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -45,17 +44,21 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument('--lights', choices=('viewer', 'sky'), default='viewer',
                         help='viewer: the engine viewer\'s sky, sun and fill; sky: the sky alone, '
                              'for a world with lamps of its own')
+    parser.add_argument('--neighbours', type=float, default=60.0, metavar='M',
+                        help='load the tiles within this many metres of a tile as well, to shadow it (default %(default)g)')
+    parser.add_argument('--jobs', type=int, default=1, metavar='N',
+                        help='bake this many tiles at once, each in a process with a GL context of its own (default 1)')
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Bake, print what was written, and return the exit status: 0, or 1 with the reason on stderr."""
     options = build_arg_parser().parse_args(sys.argv[1:] if argv is None else list(argv))
-    scene: Any = None if options.lights == 'viewer' else (lambda _world: [horizon_background()])
+    scene: Any = None if options.lights == 'viewer' else sky_only
     finished: set[str] = set()
 
     def progress(content: str, stage: str, done: int, total: int) -> None:
-        if done == total and (stage == 'direct' or stage.startswith('bounce')):
+        if done == total and (stage in ('direct', 'baked') or stage.startswith('bounce')):
             key = '%s %s' % (content, stage)
             if key not in finished:
                 finished.add(key)
@@ -66,7 +69,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             options.source, texels_per_unit=options.texels_per_unit, max_size=options.max_size,
             size=options.size, bounces=options.bounces, sample_step=options.sample_step,
             cube_size=options.cube_size, leaves_only=not options.all_tiles,
-            window=(options.window[0], options.window[1]), scene=scene, progress=progress)
+            window=(options.window[0], options.window[1]), scene=scene, progress=progress, jobs=options.jobs, neighbours=options.neighbours)
     except (OSError, ValueError, RuntimeError) as error:
         sys.stderr.write('oglc-bake-lightmaps: %s\n' % (error,))
         return 1

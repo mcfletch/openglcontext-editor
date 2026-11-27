@@ -44,9 +44,11 @@ from vrml.node import NULL
 from OpenGLContext_editor.bake import glbdocument, probegrids
 from OpenGLContext_editor.bake.lighting import (
     Skipped,
+    balanced,
     content_path,
     find_targets,
     record_lighting,
+    run_in_processes,
 )
 
 __all__ = [
@@ -184,7 +186,7 @@ def _receives(shape: Any) -> bool:
 def bake_lightmaps(source: str, *, texels_per_unit: float = 16.0, max_size: int = 1024, size: int = 256,
                    bounces: int = 1, sample_step: int = 8, cube_size: int = 16, leaves_only: bool = True,
                    window: tuple[int, int] = (64, 64), scene: Callable[[Any], list[Any]] | None = None,
-                   progress: Progress | None = None) -> LightmapBakeResult:
+                   progress: Progress | None = None, jobs: int = 1, neighbours: float = 0.0) -> LightmapBakeResult:
     """Bake lightmaps for the shapes of each tile of the world at ``source`` and write the tiles again.
 
     ``source`` is a tileset, the directory of one, or a glTF document
@@ -193,7 +195,9 @@ def bake_lightmaps(source: str, *, texels_per_unit: float = 16.0, max_size: int 
     ``texels_per_unit``, ``max_size``, ``size``, ``bounces``, ``sample_step`` and ``cube_size``.
     ``scene(world)`` answers the nodes that light a tile, which the default makes a sky, a sun and a fill.
     ``window`` is the offscreen context's size in pixels. ``progress(tile, stage, done, total)`` reports
-    the engine's stages.
+    the engine's stages. ``neighbours`` is how many metres around a tile the other tiles are loaded as well,
+    to shadow it and shut the sky out of it: a tile baked alone is lit as if the world ended at its edge. ``jobs`` bakes the tiles in that many processes, each with an offscreen context of
+    its own (``scene`` is then a module-level function, and ``progress`` hears only of each tile's ``'baked'``).
 
     A tile is written when its bake is done, so an error leaves the tiles before it baked and the
     ones after it as they were; the tileset lists the tiles baked. ``RuntimeError`` where the machine has
@@ -209,21 +213,36 @@ def bake_lightmaps(source: str, *, texels_per_unit: float = 16.0, max_size: int 
         if reasons:
             result.skipped.append(Skipped(target.content, '; '.join(reasons)))
         else:
-            work.append((target.content, path, target.stem, lamp_count(document)))
+            near = [content_path(found.directory, other.content) for other in found.targets
+                    if other is not target and neighbours > 0.0
+                    and bool(np.all(other.bounds.minimum <= target.bounds.maximum + neighbours)
+                             and np.all(other.bounds.maximum >= target.bounds.minimum - neighbours))]
+            work.append((target.content, path, target.stem, lamp_count(document), near))
     if not work:
         return result
     unavailable = windowsystem.probe(windowsystem.offscreenName())
     if unavailable is not None:
         raise RuntimeError('no offscreen GL context to bake in: %s' % (unavailable,))
+    options = dict(texels_per_unit=texels_per_unit, max_size=max_size, size=size, bounces=bounces,
+                   sample_step=sample_step, cube_size=cube_size)
     try:
-        for content, path, stem, lamps in work:
+        if jobs > 1 and len(work) > 1:
+            order = [i for chosen in balanced([os.path.getsize(item[1]) for item in work], jobs) for i in chosen]
+            records = run_in_processes(
+                _bake_tile_job, [(*work[i], scene or _default_lights, window, options) for i in order], jobs,
+                (lambda index, _record: progress(work[order[index]][0], 'baked', 1, 1)) if progress is not None else None)
+            for i, record in zip(order, records, strict=True):
+                if record is None:
+                    result.skipped.append(Skipped(work[i][0], 'no shape has a physical material to carry a lightmap'))
+                else:
+                    result.tiles.append(record)
+            work = []
+        for content, path, stem, lamps, near in work:
             def report(stage: str, done: int, total: int, content: str = content) -> None:
                 if progress is not None:
                     progress(content, stage, done, total)
 
-            record = _bake_tile(content, path, stem, lamps, scene or _default_lights, window, report,
-                                dict(texels_per_unit=texels_per_unit, max_size=max_size, size=size,
-                                     bounces=bounces, sample_step=sample_step, cube_size=cube_size))
+            record = _bake_tile(content, path, stem, lamps, scene or _default_lights, window, report, options, near)
             if record is None:
                 result.skipped.append(Skipped(content, 'no shape has a physical material to carry a lightmap'))
             else:
@@ -234,10 +253,19 @@ def bake_lightmaps(source: str, *, texels_per_unit: float = 16.0, max_size: int 
     return result
 
 
+def _bake_tile_job(job: tuple[Any, ...]) -> TileRecord | None:
+    """:func:`_bake_tile` for one process: ``(content, path, stem, lamps, neighbours, scene, window, options)``."""
+    content, path, stem, lamps, near, scene, window, options = job
+    return _bake_tile(content, path, stem, lamps, scene, window, lambda _stage, _done, _total: None, options, near)
+
+
 def _bake_tile(content: str, path: str, stem: str, lamps: int, scene: Callable[[Any], list[Any]],
                window: tuple[int, int], report: Callable[[str, int, int], None],
-               options: dict[str, Any]) -> TileRecord | None:
-    """Bake and rewrite one tile; its record, or None where it has nothing to bake."""
+               options: dict[str, Any], near: Sequence[str] = ()) -> TileRecord | None:
+    """Bake and rewrite one tile; its record, or None where it has nothing to bake.
+
+    The documents in ``near`` are loaded beside it, to shadow it and to shut the sky out of it; they are not baked.
+    """
     loaded = gltf.load_gltf(path)
     placed = lightmapcapture.scene_shapes(loaded.group)
     receivers = [shape for shape, _matrix in placed if _receives(shape)]
@@ -253,7 +281,7 @@ def _bake_tile(content: str, path: str, stem: str, lamps: int, scene: Callable[[
         profile = 'core'
 
         def OnInit(self) -> None:
-            self.sg = sceneGraph(children=[*lights, loaded.group])
+            self.sg = sceneGraph(children=[*lights, loaded.group, *[gltf.load_gltf(other).group for other in near]])
 
     with Baker(size=window, ibl='off') as context:
         baked = lightmapcapture.bake_lightmaps(context, receivers, progress=report, **options)

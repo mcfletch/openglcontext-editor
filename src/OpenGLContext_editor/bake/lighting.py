@@ -16,8 +16,10 @@ The module has no GL; it is the planning that :mod:`~OpenGLContext_editor.bake.p
 from __future__ import annotations
 
 import json
+import multiprocessing
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import unquote
@@ -30,7 +32,8 @@ from OpenGLContext.scenegraph.meshdata import geometry_arrays
 
 from OpenGLContext_editor.bake.bounds import BoundingBox
 
-__all__ = ['Skipped', 'Target', 'Targets', 'box_from_tiles', 'content_path', 'find_targets', 'record_lighting', 'tileset_name']
+__all__ = ['Skipped', 'Target', 'Targets', 'balanced', 'box_from_tiles', 'content_path', 'find_targets', 'record_lighting',
+           'run_in_processes', 'sky_only', 'tileset_name']
 
 #: The tileset a directory is baked from.
 tileset_name = 'tileset.json'
@@ -216,3 +219,43 @@ def record_lighting(tileset: str, key: str, entries: list[dict[str, Any]]) -> No
     replaced = {entry['content'] for entry in entries}
     held[key] = [entry for entry in held.get(key, ()) if entry.get('content') not in replaced] + entries
     atomicfiles.write_text(tileset, json.dumps(document, separators=(',', ':')))
+
+
+def sky_only(_world: Any) -> list[Any]:
+    """The nodes that light a bake with the sky alone, for a world whose sun and lamps are drawn live."""
+    from OpenGLContext.viewer.environment import horizon_background  # noqa: PLC0415 kept with its use
+    return [horizon_background()]
+
+
+def balanced(costs: Sequence[float], workers: int) -> list[list[int]]:
+    """The indices of ``costs`` dealt to ``workers`` lists, the dearest first to whichever list holds least.
+
+    Empty lists are dropped, so there are at most as many as there are costs.
+    """
+    lists: list[list[int]] = [[] for _ in range(max(1, int(workers)))]
+    load = [0.0] * len(lists)
+    for index in sorted(range(len(costs)), key=lambda i: -float(costs[i])):
+        target = load.index(min(load))
+        lists[target].append(index)
+        load[target] += float(costs[index])
+    return [chosen for chosen in lists if chosen]
+
+
+def run_in_processes(function: Callable[[Any], Any], arguments: Sequence[Any], workers: int,
+                     done: Callable[[int, Any], None] | None = None) -> list[Any]:
+    """``function(argument)`` for each of ``arguments``, in as many as ``workers`` processes; the answers in order.
+
+    The processes are started, not forked, so each opens a GL context of its own, and ``function`` and
+    the arguments are pickled: a module-level function and plain data. ``done(index, answer)`` is
+    called in this process as each finishes. One that raises ends the run with its error.
+    """
+    with ProcessPoolExecutor(max_workers=max(1, min(int(workers), len(arguments))),
+                             mp_context=multiprocessing.get_context('spawn')) as pool:
+        futures = {pool.submit(function, argument): index for index, argument in enumerate(arguments)}
+        answers: list[Any] = [None] * len(arguments)
+        for future in as_completed(futures):
+            index = futures[future]
+            answers[index] = future.result()
+            if done is not None:
+                done(index, answers[index])
+    return answers

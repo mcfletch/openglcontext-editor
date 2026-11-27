@@ -44,9 +44,11 @@ from OpenGLContext_editor.bake.lighting import (
     Skipped,
     Target,
     Targets,
+    balanced,
     content_path,
     find_targets,
     record_lighting,
+    run_in_processes,
 )
 
 __all__ = [
@@ -261,7 +263,7 @@ def bake_probe_grids(source: str, *, spacing: float = DEFAULT_SPACING, max_probe
                      intensity: float | None = None, leaves_only: bool = True,
                      size: int = probegridbake.SIZE, bounces: int = probegridbake.BOUNCES,
                      window: tuple[int, int] = (64, 64), scene: Callable[[Any], list[Any]] | None = None,
-                     progress: Progress | None = None) -> ProbeBakeResult:
+                     progress: Progress | None = None, jobs: int = 1) -> ProbeBakeResult:
     """Bake a light-probe grid for each tile of the world at ``source`` and record it.
 
     ``source`` is a tileset, the directory of one, or a glTF document (:func:`~OpenGLContext_editor.bake.lighting.find_targets`).
@@ -271,6 +273,8 @@ def bake_probe_grids(source: str, *, spacing: float = DEFAULT_SPACING, max_probe
     (the engine's :func:`~OpenGLContext.passes.probegridbake.bake_probe_grid`), and ``window`` the
     offscreen context's size in pixels, which a streamed world's level of detail is chosen against.
     ``scene(world)`` answers the nodes that light the world; the default is a sky, a sun and a fill.
+    ``jobs`` bakes the tiles in that many processes, each with an offscreen context of its own, which is what a
+    baker held by the Python of its draws, not the GPU, gains from; ``scene`` is then a module-level function.
 
     Each tile's data files are written beside their final names as its grid is baked and moved into
     place once every grid is done, then the tile documents and the tileset are rewritten. A tile
@@ -297,13 +301,21 @@ def bake_probe_grids(source: str, *, spacing: float = DEFAULT_SPACING, max_probe
             glbdocument.write_document(held)
     staged: list[tuple[str, str]] = []
     try:
-        result.bytes_written = _bake(found, plans, size, bounces, window, scene or _default_lights, progress,
-                                     staged)
+        if jobs > 1 and len(plans) > 1:
+            result.bytes_written = _bake_in_processes(found, plans, size, bounces, window, scene or _default_lights,
+                                                      progress, staged, jobs)
+        else:
+            result.bytes_written = _bake(found, plans, size, bounces, window, scene or _default_lights, progress,
+                                         staged)
     except BaseException:
         for held in originals:
             glbdocument.write_document(held)
         for temporary, _final in staged:
             _remove(temporary)
+        for plan in plans:
+            for name in (plan.irradiance, plan.visibility):
+                if name is not None:
+                    _remove(content_path(found.directory, name) + STAGING)
         raise
     for temporary, final in staged:
         os.replace(temporary, final)
@@ -314,6 +326,31 @@ def bake_probe_grids(source: str, *, spacing: float = DEFAULT_SPACING, max_probe
     if found.tileset is not None:
         record_grids(found.tileset, plans)
     return result
+
+
+def _bake_chunk(job: tuple[Targets, list[GridPlan], int, int, tuple[int, int], Callable[[Any], list[Any]]]
+                ) -> tuple[int, list[tuple[str, str]]]:
+    """:func:`_bake` for one process's plans: the bytes written and the staged files."""
+    found, plans, size, bounces, window, scene = job
+    staged: list[tuple[str, str]] = []
+    return _bake(found, plans, size, bounces, window, scene, None, staged), staged
+
+
+def _bake_in_processes(found: Targets, plans: list[GridPlan], size: int, bounces: int, window: tuple[int, int],
+                       scene: Callable[[Any], list[Any]], progress: Progress | None,
+                       staged: list[tuple[str, str]], jobs: int) -> int:
+    """Bake ``plans`` in ``jobs`` processes, the dearest grids dealt out first; the bytes written."""
+    chunks = [[plans[i] for i in chosen] for chosen in balanced([math.prod(plan.counts) for plan in plans], jobs)]
+
+    def finished(index: int, answer: tuple[int, list[tuple[str, str]]]) -> None:
+        staged.extend(answer[1])
+        if progress is not None:
+            for plan in chunks[index]:
+                progress(plan.content, 1, 1)
+
+    answers = run_in_processes(_bake_chunk, [(found, chunk, size, bounces, window, scene) for chunk in chunks],
+                               jobs, finished)
+    return sum(answer[0] for answer in answers)
 
 
 def _bake(found: Targets, plans: list[GridPlan], size: int, bounces: int, window: tuple[int, int],

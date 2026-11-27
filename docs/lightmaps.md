@@ -38,6 +38,8 @@ print(result.summary())
 | `--all-tiles` | off | Bake every tile with content. By default a tile with finer tiles beneath it is left out. |
 | `--window W H` | 64 64 | Size of the offscreen context in pixels. |
 | `--lights viewer\|sky` | viewer | `viewer` lights the bake with the engine viewer's sky, low sun and fill. `sky` uses the sky alone, for a world whose lamps are in its tiles. |
+| `--neighbours M` | 60 | Tiles within this many metres of a tile are loaded beside it to shadow it and shut the sky out of it, which a tile baked alone is not. 0 bakes each tile on its own. |
+| `--jobs N` | 1 | Bake this many tiles at once, each in a process with an offscreen context of its own. A tile's bake is held by the Python of its draws, so the GPU has room for several. |
 
 From Python, `scene=callable` replaces `--lights`: it is called with the loaded tile and returns the nodes to light
 it with. `progress(tile, stage, done, total)` reports the engine's stages (`direct`, `bounce 1`, ...).

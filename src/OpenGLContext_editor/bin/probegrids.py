@@ -17,9 +17,9 @@ from collections.abc import Sequence
 from typing import Any
 
 from OpenGLContext.passes import probegridbake
-from OpenGLContext.viewer.environment import horizon_background
 
 from OpenGLContext_editor.bake import probegrids
+from OpenGLContext_editor.bake.lighting import sky_only
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -51,13 +51,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument('--lights', choices=('viewer', 'sky'), default='viewer',
                         help='viewer: the engine viewer\'s sky, sun and fill; sky: the sky alone, '
                              'for a world with lamps of its own')
+    parser.add_argument('--jobs', type=int, default=1, metavar='N',
+                        help='bake this many tiles at once, each in a process with a GL context of its own (default 1)')
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Bake, print what was written, and return the exit status: 0, or 1 with the reason on stderr."""
     options = build_arg_parser().parse_args(sys.argv[1:] if argv is None else list(argv))
-    scene: Any = None if options.lights == 'viewer' else (lambda _world: [horizon_background()])
+    scene: Any = None if options.lights == 'viewer' else sky_only
     finished: set[str] = set()
 
     def progress(name: str, done: int, total: int) -> None:
@@ -70,7 +72,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             options.source, spacing=options.spacing, max_probes=options.max_probes, margin=options.margin,
             visibility=not options.no_visibility, bias=options.bias, intensity=options.intensity,
             leaves_only=not options.all_tiles, size=options.size, bounces=options.bounces,
-            window=(options.window[0], options.window[1]), scene=scene, progress=progress)
+            window=(options.window[0], options.window[1]), scene=scene, progress=progress, jobs=options.jobs)
     except (OSError, ValueError, RuntimeError) as error:
         sys.stderr.write('oglc-bake-probes: %s\n' % (error,))
         return 1

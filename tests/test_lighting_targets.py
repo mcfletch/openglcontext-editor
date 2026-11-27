@@ -122,3 +122,39 @@ def test_a_source_that_is_not_there_is_refused(tmp_path):
 def test_a_content_path_is_made_from_a_uri_and_stays_in_its_directory(tmp_path):
     assert lighting.content_path(str(tmp_path), 'a/b.glb') == os.path.join(str(tmp_path), 'a', 'b.glb')
     assert lighting.content_path(str(tmp_path), 'a/b%20c.glb').endswith('b c.glb')
+
+
+class TestSharingTheWorkOut:
+    def test_the_dearest_work_is_dealt_first_to_the_lightest_list(self):
+        from OpenGLContext_editor.bake.lighting import balanced  # noqa: PLC0415 kept with its use
+        lists = balanced([5, 1, 4, 3, 2, 9], 2)
+        assert sorted(i for chosen in lists for i in chosen) == list(range(6))
+        loads = sorted(sum([5, 1, 4, 3, 2, 9][i] for i in chosen) for chosen in lists)
+        assert loads == [12, 12]
+
+    def test_fewer_items_than_workers_make_fewer_lists(self):
+        from OpenGLContext_editor.bake.lighting import balanced  # noqa: PLC0415 kept with its use
+        assert balanced([3, 1], 8) == [[0], [1]]
+        assert balanced([], 4) == []
+
+    def test_each_argument_is_answered_in_its_own_process_and_in_order(self):
+        import math  # noqa: PLC0415 kept with its use
+        import os  # noqa: PLC0415 kept with its use
+
+        from OpenGLContext_editor.bake.lighting import run_in_processes  # noqa: PLC0415 kept with its use
+        heard = []
+        answers = run_in_processes(math.factorial, [3, 5, 4], 2, lambda index, answer: heard.append((index, answer)))
+        assert answers == [6, 120, 24]
+        assert sorted(heard) == [(0, 6), (1, 120), (2, 24)]
+        assert os.getpid() > 0
+
+    def test_a_process_that_raises_ends_the_run_with_its_error(self):
+        import math  # noqa: PLC0415 kept with its use
+
+        from OpenGLContext_editor.bake.lighting import run_in_processes  # noqa: PLC0415 kept with its use
+        with pytest.raises(ValueError):
+            run_in_processes(math.factorial, [3, -1], 2)
+
+    def test_the_sky_alone_is_one_node(self):
+        from OpenGLContext_editor.bake.lighting import sky_only  # noqa: PLC0415 kept with its use
+        assert len(sky_only(None)) == 1

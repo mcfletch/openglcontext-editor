@@ -14,6 +14,7 @@ from OpenGLContext.loaders import gltf
 from OpenGLContext.passes.lightmapcapture import scene_shapes
 
 from OpenGLContext_editor.bake import glbdocument, lightmaps, probegrids
+from OpenGLContext_editor.bake.lighting import sky_only
 from tests.lighting_world import PARTS, bake_room, render, room_lights
 
 FAST = dict(texels_per_unit=3.0, size=32, bounces=0, sample_step=8, cube_size=8, scene=room_lights)
@@ -158,3 +159,55 @@ def test_a_glb_document_is_baked_in_place(tmp_path):
     assert len(result.tiles[0].shapes) == len(PARTS)
     assert all(shape.appearance.material.lightmap.directional
                for shape, _matrix in scene_shapes(gltf.load_gltf(str(document)).group))
+
+
+def test_tiles_baked_in_two_processes_are_recorded_as_a_single_process_records_them(tmp_path):
+    alone, together = tmp_path / 'alone', tmp_path / 'together'
+    for directory in (alone, together):
+        bake_room(str(directory), depth=1)
+    heard = []
+    one = lightmaps.bake_lightmaps(str(alone), **FAST)
+    two = lightmaps.bake_lightmaps(str(together), jobs=2, progress=lambda *held: heard.append(held[0]), **FAST)
+    assert sorted(record.content for record in two.tiles) == sorted(record.content for record in one.tiles)
+    assert len(two.tiles) == len(one.tiles) > 1
+    assert sorted(heard) == sorted(record.content for record in two.tiles)
+
+
+def test_the_tiles_within_reach_of_a_tile_are_loaded_beside_it_and_the_rest_are_not(tmp_path, monkeypatch):
+    bake_room(str(tmp_path), depth=1)
+    asked = {}
+
+    def spy(content, _path, _stem, _lamps, _scene, _window, _report, _options, near=()):
+        asked[content] = sorted(os.path.basename(other) for other in near)
+
+    monkeypatch.setattr(lightmaps, '_bake_tile', spy)
+    lightmaps.bake_lightmaps(str(tmp_path), neighbours=0.0, **FAST)
+    assert all(others == [] for others in asked.values())
+    asked.clear()
+    lightmaps.bake_lightmaps(str(tmp_path), neighbours=1000.0, **FAST)
+    assert len(asked) == 4
+    for content, others in asked.items():
+        assert len(others) == 3 and os.path.basename(content) not in others
+
+
+def lightmap_level(directory, name):
+    """The mean level of every lightmap image of the tile ``name``, 0 to 255."""
+    levels = []
+    for shape, _matrix in scene_shapes(tile_scene(directory, name).group):
+        found = getattr(shape.appearance.material, 'lightmap', None)
+        texture = getattr(found, 'texture', None)
+        if texture is not None and hasattr(texture, 'image'):
+            levels.append(np.asarray(texture.image.convert('RGB'), dtype='d').mean())
+    return float(np.mean(levels))
+
+
+def test_a_tile_baked_beside_its_neighbours_is_lit_differently_from_one_baked_alone(tmp_path):
+    alone, beside = tmp_path / 'alone', tmp_path / 'beside'
+    for directory in (alone, beside):
+        bake_room(str(directory), depth=1)
+    options = dict(FAST, bounces=1, scene=sky_only)
+    lightmaps.bake_lightmaps(str(alone), neighbours=0.0, **options)
+    lightmaps.bake_lightmaps(str(beside), neighbours=1000.0, **options)
+    names = sorted(path.name for path in alone.glob('t_*.glb'))
+    pairs = [(lightmap_level(str(alone), name), lightmap_level(str(beside), name)) for name in names]
+    assert any(abs(second - first) > 0.05 for first, second in pairs)

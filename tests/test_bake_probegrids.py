@@ -194,3 +194,21 @@ def test_a_world_with_nothing_to_bake_is_returned_without_a_context(tmp_path, mo
     result = probegrids.bake_probe_grids(str(tmp_path), **FAST)
     assert result.plans == [] and len(result.skipped) == 1
     assert 'skipped' in result.summary()
+
+
+def test_tiles_baked_in_two_processes_have_the_grids_a_single_process_makes(tmp_path):
+    alone, together = tmp_path / 'alone', tmp_path / 'together'
+    for directory in (alone, together):
+        bake_room(str(directory), depth=1)
+    heard = []
+    one = probegrids.bake_probe_grids(str(alone), **dict(FAST, spacing=4.0))
+    two = probegrids.bake_probe_grids(str(together), jobs=2, progress=lambda *held: heard.append(held[0]),
+                                      **dict(FAST, spacing=4.0))
+    assert len(two.plans) == len(one.plans) == 4
+    assert sorted(heard) == sorted(plan.content for plan in two.plans)
+    for plan in one.plans:
+        first = probegridfile.decode((alone / plan.irradiance).read_bytes())
+        second = probegridfile.decode((together / plan.irradiance).read_bytes())
+        assert second.counts == first.counts
+        assert np.allclose(second.values, first.values, atol=2e-3)
+    assert not glob.glob(str(together / '**' / '*.baking'), recursive=True)
