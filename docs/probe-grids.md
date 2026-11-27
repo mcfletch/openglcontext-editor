@@ -46,9 +46,8 @@ From Python, `scene=callable` replaces both: it is called with the loaded world 
 with. `progress(tile, done, total)` is called after each probe.
 
 A probe sits on each face of the grid's box. A tile's bounds follow its content, so a ground tile's lowest probes
-are below the surface and its highest at the top of whatever stands on it. Those probes record that a surface is
-at their own position, and the lookup gives them no weight. `--margin` moves the outer layers out of the content
-at the price of probes that see only open air.
+lie below the surface and its highest at the top of whatever stands on it. `--margin` moves the outer layers out of
+the content, at the price of probes that see open air.
 
 ## What is written
 
