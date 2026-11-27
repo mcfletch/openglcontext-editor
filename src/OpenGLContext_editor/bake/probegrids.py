@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import contextlib
 import copy
-import logging
 import math
 import os
 import posixpath
@@ -49,8 +48,6 @@ from OpenGLContext_editor.bake.lighting import (
     find_targets,
     record_lighting,
 )
-
-log = logging.getLogger(__name__)
 
 __all__ = [
     'DEFAULT_MAX_PROBES', 'DEFAULT_SPACING', 'DIRECTORY', 'NODE_NAME', 'GridPlan', 'ProbeBakeResult',
@@ -289,10 +286,11 @@ def bake_probe_grids(source: str, *, spacing: float = DEFAULT_SPACING, max_probe
     unavailable = windowsystem.probe(windowsystem.offscreenName())
     if unavailable is not None:
         raise RuntimeError('no offscreen GL context to bake in: %s' % (unavailable,))
-    documents = {plan.content: glbdocument.read_document(content_path(found.directory, plan.content))
-                 for plan in plans}
     originals = []
-    for held in documents.values():
+    for plan in plans:
+        held = glbdocument.read_document(content_path(found.directory, plan.content))
+        if grid_node(held.json) is None:
+            continue
         before = copy.deepcopy(held)
         if clear_grid_data(held.json):
             originals.append(before)
@@ -310,8 +308,9 @@ def bake_probe_grids(source: str, *, spacing: float = DEFAULT_SPACING, max_probe
     for temporary, final in staged:
         os.replace(temporary, final)
     for plan in plans:
-        place_grid(documents[plan.content].json, plan)
-        glbdocument.write_document(documents[plan.content])
+        held = glbdocument.read_document(content_path(found.directory, plan.content))
+        place_grid(held.json, plan)
+        glbdocument.write_document(held)
     if found.tileset is not None:
         record_grids(found.tileset, plans)
     return result

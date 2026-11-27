@@ -25,7 +25,6 @@ asks, lit by the nodes ``scene`` returns and the tile's own lamps. :func:`write_
 from __future__ import annotations
 
 import contextlib
-import logging
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -49,8 +48,6 @@ from OpenGLContext_editor.bake.lighting import (
     find_targets,
     record_lighting,
 )
-
-log = logging.getLogger(__name__)
 
 __all__ = [
     'LightmapBakeResult', 'ShapeRecord', 'TileRecord', 'TileShape', 'bake_lightmaps', 'lamp_count',
