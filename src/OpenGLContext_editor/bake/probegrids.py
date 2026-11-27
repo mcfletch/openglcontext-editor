@@ -17,20 +17,44 @@ in an offscreen context and calls the engine's
 """
 from __future__ import annotations
 
+import contextlib
+import copy
+import logging
 import math
+import os
 import posixpath
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
-from OpenGLContext.loaders import probegridfile
+import numpy as np
+from OpenGLContext import atomicfiles, windowsystem
+from OpenGLContext.context import Context
+from OpenGLContext.loaders import gltf, probegridfile
 from OpenGLContext.loaders.gltf import hooks
+from OpenGLContext.passes import probegridbake
+from OpenGLContext.scenegraph.basenodes import sceneGraph
+from OpenGLContext.scenegraph.lightprobegrid import LightProbeGrid
 from OpenGLContext.scenegraph.probegridhooks import KIND
+from OpenGLContext.scenegraph.tilesterrain import TilesTerrain
+from OpenGLContext.viewer.environment import horizon_background
+from OpenGLContext.viewer.sceneviewer import ViewerContext
 
-from OpenGLContext_editor.bake.lighting import Target, Targets, record_lighting
+from OpenGLContext_editor.bake import glbdocument
+from OpenGLContext_editor.bake.lighting import (
+    Skipped,
+    Target,
+    Targets,
+    content_path,
+    find_targets,
+    record_lighting,
+)
+
+log = logging.getLogger(__name__)
 
 __all__ = [
-    'DEFAULT_MAX_PROBES', 'DEFAULT_SPACING', 'DIRECTORY', 'NODE_NAME', 'GridPlan', 'clear_grid_data',
-    'place_grid', 'plan_probe_grids', 'record_grids',
+    'DEFAULT_MAX_PROBES', 'DEFAULT_SPACING', 'DIRECTORY', 'NODE_NAME', 'GridPlan', 'ProbeBakeResult',
+    'bake_probe_grids', 'clear_grid_data', 'place_grid', 'plan_probe_grids', 'record_grids',
 ]
 
 #: Where a tile's data files are written, in the directory of its document.
@@ -45,6 +69,9 @@ DEFAULT_SPACING = 4.0
 #: The most probes one tile's grid holds where a bake is not told otherwise: 1.3 MB of data with
 #: visibility records.
 DEFAULT_MAX_PROBES = 4096
+
+#: What a data file's name ends with while the bake is running.
+STAGING = '.baking'
 
 #: How much a spacing grows each time a grid has more probes than it may.
 _WIDEN = 1.1
@@ -193,3 +220,156 @@ def clear_grid_data(document: dict[str, Any]) -> bool:
 def record_grids(tileset: str, plans: list[GridPlan]) -> None:
     """List ``plans`` in the tileset's ``extras.lighting.probeGrids``, replacing an earlier list."""
     record_lighting(tileset, 'probeGrids', [plan.record() for plan in plans])
+
+
+@dataclass
+class ProbeBakeResult:
+    """What :func:`bake_probe_grids` wrote: the grids, the tiles left out, and the bytes of data files."""
+
+    plans: list[GridPlan]
+    skipped: list[Skipped] = field(default_factory=list)
+    bytes_written: int = 0
+
+    def summary(self) -> str:
+        """One line a command prints."""
+        return '%d grids, %d probes, %.2f MB, %d tiles skipped' % (
+            len(self.plans), sum(plan.probes for plan in self.plans), self.bytes_written / (1024 * 1024),
+            len(self.skipped))
+
+
+#: Reports each probe of each tile: the tile's document, probes done of the tile's total.
+Progress = Callable[[str, int, int], None]
+
+
+def _default_lights(_world: Any) -> list[Any]:
+    """The sky and the engine viewer's sun and fill, which a world with no lights of its own is baked under."""
+    return [horizon_background(), *ViewerContext.defaultLights(1000.0)]
+
+
+def bake_probe_grids(source: str, *, spacing: float = DEFAULT_SPACING, max_probes: int = DEFAULT_MAX_PROBES,
+                     margin: float = 0.0, visibility: bool = True, bias: float | None = None,
+                     intensity: float | None = None, leaves_only: bool = True,
+                     size: int = probegridbake.SIZE, bounces: int = probegridbake.BOUNCES,
+                     window: tuple[int, int] = (64, 64), scene: Callable[[Any], list[Any]] | None = None,
+                     progress: Progress | None = None) -> ProbeBakeResult:
+    """Bake a light-probe grid for each tile of the world at ``source`` and record it.
+
+    ``source`` is a tileset, the directory of one, or a glTF document (:func:`~OpenGLContext_editor.bake.lighting.find_targets`).
+    The grids are planned by :func:`plan_probe_grids` from ``spacing``, ``max_probes``, ``margin``,
+    ``visibility``, ``bias`` and ``intensity``; ``leaves_only`` bakes the finest tiles alone.
+    ``size`` is the width of a probe's capture in texels, ``bounces`` how many times each grid is baked
+    (the engine's :func:`~OpenGLContext.passes.probegridbake.bake_probe_grid`), and ``window`` the
+    offscreen context's size in pixels, which a streamed world's level of detail is chosen against.
+    ``scene(world)`` answers the nodes that light the world; the default is a sky, a sun and a fill.
+
+    Each tile's data files are written beside their final names as its grid is baked and moved into
+    place once every grid is done, then the tile documents and the tileset are rewritten. A tile
+    therefore never loads another tile's new grid while the world streams past the probes; a
+    document that already held grid data is emptied first, so it does not light the captures, and put
+    back with its old files if the bake fails. ``RuntimeError`` where the machine has no offscreen GL.
+    """
+    found = find_targets(source, leaves_only)
+    plans = plan_probe_grids(found, spacing, max_probes, margin, visibility, bias, intensity)
+    result = ProbeBakeResult(plans, found.skipped)
+    if not plans:
+        return result
+    unavailable = windowsystem.probe(windowsystem.offscreenName())
+    if unavailable is not None:
+        raise RuntimeError('no offscreen GL context to bake in: %s' % (unavailable,))
+    documents = {plan.content: glbdocument.read_document(content_path(found.directory, plan.content))
+                 for plan in plans}
+    originals = []
+    for held in documents.values():
+        before = copy.deepcopy(held)
+        if clear_grid_data(held.json):
+            originals.append(before)
+            glbdocument.write_document(held)
+    staged: list[tuple[str, str]] = []
+    try:
+        result.bytes_written = _bake(found, plans, size, bounces, window, scene or _default_lights, progress,
+                                     staged)
+    except BaseException:
+        for held in originals:
+            glbdocument.write_document(held)
+        for temporary, _final in staged:
+            _remove(temporary)
+        raise
+    for temporary, final in staged:
+        os.replace(temporary, final)
+    for plan in plans:
+        place_grid(documents[plan.content].json, plan)
+        glbdocument.write_document(documents[plan.content])
+    if found.tileset is not None:
+        record_grids(found.tileset, plans)
+    return result
+
+
+def _bake(found: Targets, plans: list[GridPlan], size: int, bounces: int, window: tuple[int, int],
+          scene: Callable[[Any], list[Any]], progress: Progress | None,
+          staged: list[tuple[str, str]]) -> int:
+    """Bake every plan in one offscreen context; the bytes of the files written, which are added to ``staged``."""
+    terrain = TilesTerrain(found.tileset, workers=2) if found.tileset is not None else None
+    world: Any = terrain if terrain is not None else gltf.load_gltf(
+        content_path(found.directory, plans[0].content)).group
+    grid = LightProbeGrid()
+    lights = scene(world)
+
+    class Baker(Context):
+        windowSystemName = 'offscreen'
+        renderer = 'pbr'
+        profile = 'core'
+
+        def OnInit(self) -> None:
+            self.sg = sceneGraph(children=[*lights, world, grid])
+
+    def stream(eye: tuple[float, float, float]) -> None:
+        if terrain is not None:
+            terrain.update_for_camera(np.asarray(eye, 'd'), window[1])
+            terrain.wait_for_loads(timeout=5.0)
+
+    written = 0
+    try:
+        with Baker(size=window, ibl='full') as context:
+            for plan in plans:
+                grid.center = list(plan.center)
+                grid.size = list(plan.size)
+                grid.resolution = [float(count) for count in plan.counts]
+                if plan.bias is not None:
+                    grid.bias = plan.bias
+                baked = probegridbake.bake_probe_grid(
+                    context, grid, size=size, bounces=bounces,
+                    before_frame=stream,
+                    progress=_reporter(progress, plan.content))
+                written += _write(found.directory, plan, baked, staged)
+    finally:
+        if terrain is not None:
+            terrain.shutdown()
+    return written
+
+
+def _reporter(progress: Progress | None, name: str) -> Callable[[int, int], None] | None:
+    """``progress`` as the engine's ``(done, total)`` callback for the tile ``name``."""
+    if progress is None:
+        return None
+
+    def report(done: int, total: int) -> None:
+        progress(name, done, total)
+    return report
+
+
+def _write(directory: str, plan: GridPlan, baked: probegridbake.ProbeGridBake,
+           staged: list[tuple[str, str]]) -> int:
+    """Write the grid's data files beside their names, each added to ``staged`` as (written, final); their size in bytes."""
+    files = [(plan.irradiance, probegridfile.encode_irradiance(plan.counts, baked.coefficients))]
+    if plan.visibility is not None:
+        files.append((plan.visibility, probegridfile.encode_visibility(plan.counts, baked.tiles)))
+    for name, data in files:
+        final = content_path(directory, name)
+        os.makedirs(os.path.dirname(final), exist_ok=True)
+        staged.append((atomicfiles.write_bytes(final + STAGING, data), final))
+    return sum(len(data) for _name, data in files)
+
+
+def _remove(path: str) -> None:
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(path)

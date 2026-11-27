@@ -91,6 +91,10 @@ oglc-bake = "OpenGLContext_editor.bin.bake:main"
 # editor runs this once and the baked files are what ship.
 oglc-bake-plants = "OpenGLContext_editor.bin.plants:main"
 
+# A light-probe grid for each tile of a baked world, for what moves through it.
+# Authoring: the data files and the tile documents that name them are what ship.
+oglc-bake-probes = "OpenGLContext_editor.bin.probegrids:main"
+
 # The level-of-detail demo world: fetch the CC0 art, build the gallery in
 # Blender, export the glB with MSFT_lod on every bust.  Needs Blender on the
 # path; see docs/blender.md.
