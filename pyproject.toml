@@ -95,6 +95,10 @@ oglc-bake-plants = "OpenGLContext_editor.bin.plants:main"
 # Authoring: the data files and the tile documents that name them are what ship.
 oglc-bake-probes = "OpenGLContext_editor.bin.probegrids:main"
 
+# Lightmaps for the static shapes of a baked world's tiles. Authoring: the rewritten
+# tiles, with their lightmap images, are what ship.
+oglc-bake-lightmaps = "OpenGLContext_editor.bin.lightmaps:main"
+
 # The level-of-detail demo world: fetch the CC0 art, build the gallery in
 # Blender, export the glB with MSFT_lod on every bust.  Needs Blender on the
 # path; see docs/blender.md.

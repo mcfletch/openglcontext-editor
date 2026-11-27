@@ -54,7 +54,7 @@ log = logging.getLogger(__name__)
 
 __all__ = [
     'DEFAULT_MAX_PROBES', 'DEFAULT_SPACING', 'DIRECTORY', 'NODE_NAME', 'GridPlan', 'ProbeBakeResult',
-    'bake_probe_grids', 'clear_grid_data', 'place_grid', 'plan_probe_grids', 'record_grids',
+    'adopt_grid', 'bake_probe_grids', 'clear_grid_data', 'grid_node', 'place_grid', 'plan_probe_grids', 'record_grids',
 ]
 
 #: Where a tile's data files are written, in the directory of its document.
@@ -180,13 +180,26 @@ def _ours(node: dict[str, Any]) -> bool:
     return node.get('name') == NODE_NAME and isinstance(block, dict) and block.get('kind') == KIND
 
 
+def grid_node(document: dict[str, Any]) -> dict[str, Any] | None:
+    """The node :func:`place_grid` made in ``document``, or None."""
+    for node in document.get('nodes', ()):
+        if _ours(node):
+            found: dict[str, Any] = node
+            return found
+    return None
+
+
 def place_grid(document: dict[str, Any], plan: GridPlan) -> None:
     """Make ``document`` (a glTF document's JSON) hold the grid's node, named for its files.
 
     A node this function made earlier is changed in place; any other node is left alone.
     """
-    node = {'name': NODE_NAME, 'translation': list(plan.center),
-            'extensions': {hooks.EXTENSION: plan.hook()}}
+    adopt_grid(document, {'name': NODE_NAME, 'translation': list(plan.center),
+                          'extensions': {hooks.EXTENSION: plan.hook()}})
+
+
+def adopt_grid(document: dict[str, Any], node: dict[str, Any]) -> None:
+    """Put a grid node (one :func:`grid_node` found in another document) in ``document``'s default scene."""
     nodes = document.setdefault('nodes', [])
     for index, held in enumerate(nodes):
         if _ours(held):

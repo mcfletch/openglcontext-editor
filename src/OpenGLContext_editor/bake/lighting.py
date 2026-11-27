@@ -203,14 +203,16 @@ def _content(uri: str, tile: dict[str, Any], root: str, here: str, found: Target
 
 
 def record_lighting(tileset: str, key: str, entries: list[dict[str, Any]]) -> None:
-    """Set ``extras.lighting[key]`` of the tileset at ``tileset`` to ``entries``.
+    """Add ``entries`` to ``extras.lighting[key]`` of the tileset at ``tileset``.
 
-    The entry names what a bake wrote for each tile, so a release step that ships a world's files
-    finds them in the tileset. A second record under the same key replaces the first; other keys of
-    ``extras`` and ``extras.lighting`` are kept.
+    The entries name what a bake wrote for each tile, so a release step that ships a world's files
+    finds them in the tileset. An entry replaces the one for the same ``content`` that a bake before
+    it recorded, and entries for other tiles are kept; other keys of ``extras`` and ``extras.lighting``
+    are kept too.
     """
     with open(tileset, encoding='utf-8') as handle:
         document = json.load(handle)
     held = document.setdefault('extras', {}).setdefault('lighting', {})
-    held[key] = entries
+    replaced = {entry['content'] for entry in entries}
+    held[key] = [entry for entry in held.get(key, ()) if entry.get('content') not in replaced] + entries
     atomicfiles.write_text(tileset, json.dumps(document, separators=(',', ':')))

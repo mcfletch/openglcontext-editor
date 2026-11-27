@@ -14,7 +14,7 @@ from typing import Any
 
 from OpenGLContext import atomicfiles
 
-__all__ = ['Document', 'read_document', 'write_document']
+__all__ = ['Document', 'parse_document', 'read_document', 'write_document']
 
 _MAGIC = 0x46546C67
 _JSON_CHUNK = 0x4E4F534A
@@ -39,7 +39,11 @@ class Document:
 def read_document(path: str) -> Document:
     """The document at ``path``; ``ValueError`` naming the file where it is not a glTF container."""
     with open(path, 'rb') as handle:
-        data = handle.read()
+        return parse_document(path, handle.read())
+
+
+def parse_document(path: str, data: bytes) -> Document:
+    """The document whose file content is ``data``, to be written at ``path``; ``ValueError`` as :func:`read_document`."""
     if data[:4] != struct.pack('<I', _MAGIC):
         return _read_json(path, data)
     if len(data) < _HEADER.size + _CHUNK.size:
