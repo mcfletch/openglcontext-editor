@@ -211,3 +211,17 @@ def test_a_tile_baked_beside_its_neighbours_is_lit_differently_from_one_baked_al
     names = sorted(path.name for path in alone.glob('t_*.glb'))
     pairs = [(lightmap_level(str(alone), name), lightmap_level(str(beside), name)) for name in names]
     assert any(abs(second - first) > 0.05 for first, second in pairs)
+
+
+def test_a_bake_of_the_sky_alone_with_no_bounce_is_refused_as_black(tmp_path):
+    bake_room(str(tmp_path))
+    options = dict(FAST, bounces=0, scene=sky_only)
+    with pytest.raises(ValueError, match='baked black.*bounce'):
+        lightmaps.bake_lightmaps(str(tmp_path), **options)
+    assert not any('OGLC_materials_lightmap' in path.read_bytes().decode('latin-1') for path in tmp_path.glob('t_*.glb'))
+
+
+def test_the_sky_alone_with_a_bounce_lights_the_tile(tmp_path):
+    bake_room(str(tmp_path))
+    result = lightmaps.bake_lightmaps(str(tmp_path), **dict(FAST, bounces=1, scene=sky_only))
+    assert len(result.tiles) == 1

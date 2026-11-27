@@ -285,6 +285,12 @@ def _bake_tile(content: str, path: str, stem: str, lamps: int, scene: Callable[[
 
     with Baker(size=window, ibl='off') as context:
         baked = lightmapcapture.bake_lightmaps(context, receivers, progress=report, **options)
+        if not any(one.holds_light for one in baked):
+            raise ValueError(
+                '%s: every lightmap baked black. The tile holds %d lamp%s and the bake %d bounce%s; the sky, and the light of other '
+                'shapes, reach a lightmap only through a bounce, so a bake of the sky alone needs --bounces 1 or more.'
+                % (content, lamps, '' if lamps == 1 else 's', int(options.get('bounces', 0)),
+                   '' if int(options.get('bounces', 0)) == 1 else 's'))
         for one in baked:
             one.install()
     atlas = {id(one.shape): one for one in baked}
