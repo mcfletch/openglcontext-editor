@@ -158,3 +158,13 @@ class TestSharingTheWorkOut:
     def test_the_sky_alone_is_one_node(self):
         from OpenGLContext_editor.bake.lighting import sky_only  # noqa: PLC0415 kept with its use
         assert len(sky_only(None)) == 1
+
+    def test_a_process_is_started_with_one_thread_for_each_numerical_library(self, monkeypatch):
+        import os  # noqa: PLC0415 kept with its use
+
+        from OpenGLContext_editor.bake.lighting import THREAD_LIMITS, run_in_processes  # noqa: PLC0415 kept with its use
+        for name in THREAD_LIMITS:
+            monkeypatch.setenv(name, '9')      # so that the test's own change is undone with it
+            monkeypatch.delenv(name)
+        run_in_processes(abs, [-1], 1)
+        assert all(os.environ[name] == '1' for name in THREAD_LIMITS)

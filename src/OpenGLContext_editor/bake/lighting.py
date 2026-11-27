@@ -221,6 +221,10 @@ def record_lighting(tileset: str, key: str, entries: list[dict[str, Any]]) -> No
     atomicfiles.write_text(tileset, json.dumps(document, separators=(',', ':')))
 
 
+#: The environment variables that set how many threads the numerical libraries start, each held to one in a baking process.
+THREAD_LIMITS = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMEXPR_NUM_THREADS')
+
+
 def sky_only(_world: Any) -> list[Any]:
     """The nodes that light a bake with the sky alone, for a world whose sun and lamps are drawn live."""
     from OpenGLContext.viewer.environment import horizon_background  # noqa: PLC0415 kept with its use
@@ -249,6 +253,10 @@ def run_in_processes(function: Callable[[Any], Any], arguments: Sequence[Any], w
     the arguments are pickled: a module-level function and plain data. ``done(index, answer)`` is
     called in this process as each finishes. One that raises ends the run with its error.
     """
+    # NumPy's BLAS starts a spinning thread for every core in each process: with several processes the spinners take the
+    # cores the draws need, and a bake that wants one core burns ten. The processes inherit these.
+    for name in THREAD_LIMITS:
+        os.environ.setdefault(name, '1')  # noqa: TID251 numerical libraries read these as they load, in the processes started below
     with ProcessPoolExecutor(max_workers=max(1, min(int(workers), len(arguments))),
                              mp_context=multiprocessing.get_context('spawn')) as pool:
         futures = {pool.submit(function, argument): index for index, argument in enumerate(arguments)}
