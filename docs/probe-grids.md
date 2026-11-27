@@ -79,7 +79,7 @@ file paths relative to the tileset, which is what a release step that packs a wo
 
 ## Rebaking
 
-A second bake changes the node it made, replaces the files and replaces the tileset's list. The tile documents that
+A second bake changes the node it made, replaces the files and replaces the tileset's entries for the tiles it baked. The tile documents that
 held grid data are emptied before the bake starts, so the old grids do not light the new captures, and the data files
 of the new bake are written under a `.baking` suffix and moved into place when every grid is done. A bake that stops
 part way puts the old documents back and removes the new files.

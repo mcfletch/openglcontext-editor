@@ -740,6 +740,15 @@ already baked has its light replaced by a second run. Where no offscreen
 context opens, the zones capture at run time instead. `glisteel-bake` runs it
 unless given `--no-probes`.
 
+## Baked light: probe grids and lightmaps
+
+`oglc-bake-probes` bakes a light-probe grid for each tile of a baked world, for what moves through it, and
+`oglc-bake-lightmaps` bakes lightmaps for the static shapes of each tile. Both open the world in an offscreen
+context, bake through the engine, write the data beside the tiles and record it in the tile documents and the
+tileset's `extras.lighting`. [docs/lighting-bake.md](docs/lighting-bake.md) is the overview,
+[docs/probe-grids.md](docs/probe-grids.md) and [docs/lightmaps.md](docs/lightmaps.md) the options, the files and the
+limits of each.
+
 ## Ground cover from published plants
 
 `oglc-bake-plants` turns scanned plants from [Poly Haven](https://polyhaven.com/)
@@ -786,14 +795,14 @@ pytest
 
 | Path | Holds |
 |---|---|
-| `src/OpenGLContext_editor/bake/` | the tile baker: bounds, the octree, layers, the tileset writer, the bake driver |
+| `src/OpenGLContext_editor/bake/` | the tile baker: bounds, the octree, layers, the tileset writer, the bake driver; and the lighting stages that run on a baked world: `lighting` (which tiles), `probegrids`, `lightmaps` and `glbdocument` (a tile's JSON edited) |
 | `src/OpenGLContext_editor/world/` | world generation: the height source, presets, DEM import, sculpting, hydrology, contours, scatter, roads, and the example world |
 | `src/OpenGLContext_editor/assets/` | turning published art into assets: Poly Haven fetching, plant baking, billboards, and the unwrap-and-rebake for reduced scans |
 | `src/OpenGLContext_editor/meshlod/` | levels of detail: one recorded reduction sliced into rungs, what each rung costs to look at, and the `MSFT_lod` glb they ship in |
 | `src/OpenGLContext_editor/blender/` | the Blender add-on: LOD chains from the Decimate modifier, `MSFT_lod` on glTF export, and the bust gallery it builds |
-| `src/OpenGLContext_editor/bin/` | `oglc-bake-plants`, which bakes published plants into ground cover; `oglce-gallery`, which builds the demo world; and `oglc-bake`, which says the command is now `glisteel-bake` |
+| `src/OpenGLContext_editor/bin/` | `oglc-bake-plants`, which bakes published plants into ground cover; `oglc-bake-probes` and `oglc-bake-lightmaps`, which bake light-probe grids and lightmaps into a baked world's tiles; `oglce-gallery`, which builds the demo world; and `oglc-bake`, which says the command is now `glisteel-bake` |
 | `tools/` | authoring scripts run by hand: the level-of-detail quality sweep and the transition sheet |
-| `docs/` | [authoring levels of detail in Blender](docs/blender.md) |
+| `docs/` | [authoring levels of detail in Blender](docs/blender.md); [baked light](docs/lighting-bake.md), with [probe grids](docs/probe-grids.md) and [lightmaps](docs/lightmaps.md) |
 | `tests/` | the suite; `pytest` runs it |
 | `specs/` | format and interoperability facts the code cites, and the [clean-room procedure](specs/CLEAN-ROOM.md) that governs how they are gathered |
 
@@ -832,6 +841,8 @@ Beside it, depending on what the world holds:
 | `zones.gltf` | the zones of the road's places | `zones` |
 | `audio/*.wav` | the ambience those zones play | `zones.gltf` |
 | `probes/*.png` | each zone's baked environment, as RGBD cube faces | `zones.gltf`, as `EXT_lights_image_based` lights |
+| `probegrids/*.ogpg` | each tile's light-probe grid, irradiance and visibility | the tile's `LightProbeGrid` node, and `lighting.probeGrids` |
+| lightmap images | two for each baked shape, embedded in the tile's `.glb` | the shape's `OGLC_materials_lightmap` material, and `lighting.lightmaps` |
 | `road-surface.png` | the carriageway's texture | the tiles that draw the road |
 
 The road itself travels in `extras.roads`: its centreline, cross-section,
