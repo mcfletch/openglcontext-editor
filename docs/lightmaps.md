@@ -103,8 +103,7 @@ captures. `--texels-per-unit` therefore affects only a shape's first bake.
 
 ## What a bake costs
 
-Each bounce captures a radiance cube for every chart of every shape, at least one a chart whatever `--sample-step` says.
-A tile of a dense town (41 shapes, 160 000 triangles) lays out 110 000 charts, which is 110 000 cubes a bounce at about 21 ms
-each: 39 minutes a bounce a tile. `--bounces 0` bakes the direct light alone (the sky's, with `--lights sky`), by ray casts
-against the triangles of the tile and the `--neighbours` around it: about 80 seconds for that tile alone. A world of this
+Each bounce captures a radiance cube for every chart of every shape, at least one a chart whatever `--sample-step` says; a tile
+of a dense town lays out about 110 000 charts. The engine draws 16 cubes to a frame, which walks the scene once for each 16. `--bounces 0` bakes the direct light alone (the sky's, with `--lights sky`), by ray
+casts against the triangles of the tile and the `--neighbours` around it, binned in a grid across the light. A world of this
 density takes probe grids for the indirect light and lightmaps for the direct light and shadow of what never moves.
