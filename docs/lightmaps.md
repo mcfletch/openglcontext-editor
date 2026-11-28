@@ -63,6 +63,8 @@ The tile's `.glb` is replaced by one holding:
   physical, and a scene lit by a sun holds a few hundredths of the sun's light in its shade. The engine's viewer applies
   it to a tile opened alone; a world streamed as tiles is shown at the exposure its application sets.
 
+- `extras.OGLC_headlight: false` in the same scene, so the viewer adds no headlight to a tile that carries its own light.
+
 The two images of a shape are RGBA8 PNGs embedded in the `.glb`, so a tile is one file. Their size is the atlas the
 baker made for the shape; the tileset's `extras.lighting.lightmaps` lists each tile with its shapes' names and atlas
 sizes, and `generated` says whether the baker laid the atlas out. A later bake replaces the entry of each tile it

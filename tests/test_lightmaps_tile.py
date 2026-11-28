@@ -100,14 +100,14 @@ def test_a_tile_is_written_as_a_node_a_shape_with_its_world_matrix_and_the_light
     assert [node['name'] for node in document['nodes']] == ['a', 'b']
 
 
-def test_a_tile_written_with_an_exposure_says_so_in_its_scene_and_the_loader_reads_it(tmp_path):
+def test_a_tile_says_in_its_scene_that_it_has_no_headlight_and_what_exposure_its_light_is_shown_at(tmp_path):
     path = str(tmp_path / 'tile.glb')
     (shape, _images), = [_tile_shape('a', (0, 0, 0), 1)]
     lightmaps.write_tile(path, [shape], exposure=4.25)
-    assert glbdocument.read_document(path).json['scenes'][0]['extras']['OGLC_exposure'] == 4.25
+    assert glbdocument.read_document(path).json['scenes'][0]['extras'] == {'OGLC_headlight': False, 'OGLC_exposure': 4.25}
     assert gltf.load_gltf(path).baked_exposure == 4.25
     lightmaps.write_tile(path, [shape])
-    assert 'extras' not in glbdocument.read_document(path).json['scenes'][0]
+    assert glbdocument.read_document(path).json['scenes'][0]['extras'] == {'OGLC_headlight': False}
     assert gltf.load_gltf(path).baked_exposure is None
 
 

@@ -148,7 +148,8 @@ def write_tile(path: str, shapes: Sequence[TileShape], exposure: float | None = 
     """Write ``shapes`` as the glb at ``path``, one node each, and return its size in bytes.
 
     A probe grid node the file already holds is put in the new one. ``exposure`` is the camera exposure the
-    baked light is shown at, which goes in the glTF scene's ``extras.OGLC_exposure``.
+    baked light is shown at, which goes in the glTF scene's ``extras.OGLC_exposure``; the scene's ``extras.OGLC_headlight``
+    is false, since the tile carries its own light.
     """
     kept = None
     with contextlib.suppress(FileNotFoundError):
@@ -161,9 +162,11 @@ def write_tile(path: str, shapes: Sequence[TileShape], exposure: float | None = 
     held = glbdocument.parse_document(path, writer.to_glb())
     if kept is not None:
         probegrids.adopt_grid(held.json, kept)
+    scenes = held.json.setdefault('scenes', [{'nodes': list(range(len(shapes)))}])
+    extras = scenes[held.json.get('scene', 0) or 0].setdefault('extras', {})
+    extras['OGLC_headlight'] = False
     if exposure is not None:
-        scenes = held.json.setdefault('scenes', [{'nodes': list(range(len(shapes)))}])
-        scenes[held.json.get('scene', 0) or 0].setdefault('extras', {})['OGLC_exposure'] = float(exposure)
+        extras['OGLC_exposure'] = float(exposure)
     glbdocument.write_document(held)
     return os.path.getsize(path)
 
