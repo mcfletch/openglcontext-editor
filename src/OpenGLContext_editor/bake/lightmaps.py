@@ -144,10 +144,11 @@ def lamp_count(document: dict[str, Any]) -> int:
     return len(lights) if isinstance(lights, list) else 0
 
 
-def write_tile(path: str, shapes: Sequence[TileShape]) -> int:
+def write_tile(path: str, shapes: Sequence[TileShape], exposure: float | None = None) -> int:
     """Write ``shapes`` as the glb at ``path``, one node each, and return its size in bytes.
 
-    A probe grid node the file already holds is put in the new one.
+    A probe grid node the file already holds is put in the new one. ``exposure`` is the camera exposure the
+    baked light is shown at, which goes in the glTF scene's ``extras.OGLC_exposure``.
     """
     kept = None
     with contextlib.suppress(FileNotFoundError):
@@ -160,6 +161,9 @@ def write_tile(path: str, shapes: Sequence[TileShape]) -> int:
     held = glbdocument.parse_document(path, writer.to_glb())
     if kept is not None:
         probegrids.adopt_grid(held.json, kept)
+    if exposure is not None:
+        scenes = held.json.setdefault('scenes', [{'nodes': list(range(len(shapes)))}])
+        scenes[held.json.get('scene', 0) or 0].setdefault('extras', {})['OGLC_exposure'] = float(exposure)
     glbdocument.write_document(held)
     return os.path.getsize(path)
 
@@ -293,6 +297,7 @@ def _bake_tile(content: str, path: str, stem: str, lamps: int, scene: Callable[[
                    '' if int(options.get('bounces', 0)) == 1 else 's'))
         for one in baked:
             one.install()
+        exposure = lightmapcapture.metered_exposure(baked)
     atlas = {id(one.shape): one for one in baked}
     shapes, records = [], []
     for index, (shape, matrix) in enumerate(placed):
@@ -301,5 +306,5 @@ def _bake_tile(content: str, path: str, stem: str, lamps: int, scene: Callable[[
         found = atlas.get(id(shape))
         if found is not None:
             records.append(ShapeRecord(name, int(found.texels.size), found.layout is not None))
-    write_tile(path, shapes)
+    write_tile(path, shapes, exposure)
     return TileRecord(content, records, lamps)

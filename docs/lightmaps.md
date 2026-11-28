@@ -45,7 +45,8 @@ From Python, `scene=callable` replaces `--lights`: it is called with the loaded 
 it with. `progress(tile, stage, done, total)` reports the engine's stages (`direct`, `bounce 1`, ...).
 
 The direct light costs texels times lamps times triangles at about 20 million ray-triangle tests a second. Each
-bounce captures a cube at every `--sample-step`-th texel, about 5 ms each on a software rasteriser. A tile of 100 000
+bounce captures a cube at every `--sample-step`-th texel; the engine draws them on the GPU, 128 cubes to a draw of each
+shape, at about 0.15 ms a cube on a Radeon 8060S. A tile of 100 000
 texels, one lamp and 2000 triangles takes about 10 s for its direct light.
 
 ## What is written
@@ -57,6 +58,10 @@ The tile's `.glb` is replaced by one holding:
   shape had none, with the vertices on a chart's edge split;
 - a material of its own for each baked shape, copied from the shape's, with an `OGLC_materials_lightmap` extension
   naming two images: the ambient colour, and the direction and colour of the dominant light.
+
+- the camera exposure the tile's light is metered to, in the glTF scene's `extras.OGLC_exposure`: the baked light is
+  physical, and a scene lit by a sun holds a few hundredths of the sun's light in its shade. The engine's viewer applies
+  it to a tile opened alone; a world streamed as tiles is shown at the exposure its application sets.
 
 The two images of a shape are RGBA8 PNGs embedded in the `.glb`, so a tile is one file. Their size is the atlas the
 baker made for the shape; the tileset's `extras.lighting.lightmaps` lists each tile with its shapes' names and atlas
@@ -104,6 +109,6 @@ captures. `--texels-per-unit` therefore affects only a shape's first bake.
 ## What a bake costs
 
 Each bounce captures a radiance cube for every chart of every shape, at least one a chart whatever `--sample-step` says; a tile
-of a dense town lays out about 110 000 charts. The engine draws 16 cubes to a frame, which walks the scene once for each 16. `--bounces 0` bakes the direct light alone (the sky's, with `--lights sky`), by ray
+of a dense town lays out about 110 000 charts. The engine draws 128 cubes to a draw of each shape. `--bounces 0` bakes the direct light alone (the sky's, with `--lights sky`), by ray
 casts against the triangles of the tile and the `--neighbours` around it, binned in a grid across the light. A world of this
 density takes probe grids for the indirect light and lightmaps for the direct light and shadow of what never moves.
