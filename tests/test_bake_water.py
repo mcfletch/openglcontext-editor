@@ -71,7 +71,7 @@ class TestWhatItPutsThere:
         """A lake does not stop halfway across one."""
         mesh = self._sheet().mesh
         assert (float(mesh.positions[:, 0].min()),
-                float(mesh.positions[:, 0].max())) == pytest.approx((-50.0, 50.0))
+                float(mesh.positions[:, 0].max())) == pytest.approx((-50.0, 50.0), abs=0.05)   # the swell moves a vertex
 
     def test_and_lies_at_the_waterline(self):
         """Sits at it rather than being flat on it: a lake carries a swell, so
@@ -92,7 +92,7 @@ class TestWhatItPutsThere:
         """Water is not baked over ground the world does not have."""
         region = BoundingBox((-200.0, -40.0, -200.0), (0.0, 40.0, 0.0))
         mesh = _over(region, _layer())[0].mesh
-        assert float(mesh.positions[:, 0].min()) == pytest.approx(-100.0)
+        assert float(mesh.positions[:, 0].min()) == pytest.approx(-100.0, abs=0.05)
 
     def test_the_node_says_what_it_is(self):
         assert 'water' in self._sheet().name

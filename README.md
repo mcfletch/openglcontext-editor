@@ -64,6 +64,19 @@ refines.
 to draw from how far each is from the camera; `--forest tiles` puts them in the
 tiles. Both default to `field`, which is what the shipped world wants.
 
+The trees grow in **stands**: ragged clumps a dense heart across, about 55 m
+apart, with open ground between them and the odd tree standing alone. Their
+crowns run together from a distance, at about a quarter of the trees an even
+forest takes. `stand_spacing` sets how far apart they are in metres, and 0 plants
+an even forest; `tree_density` is the trees per square metre offered before the
+stands and the room each tree takes thin them. Under the stands the ground is
+painted forest floor, and rock breaks through in patches between them.
+
+The shipped cover plants take their places about the stands by how much canopy is
+over them: ferns and shrubs under and about the trees, nettles and periwinkle at
+the fringe, grass in the open. `zoned_cover()` in `world.species` holds those
+bands, densities and heights; a plant it does not name keeps its own.
+
 A `field` forest carries three more things with it. The trees' own **ground
 cover** travels as a recipe rather than a scatter — a clump, a card, how dense,
 and which of the splat map's layers it grows on — because there is far too much

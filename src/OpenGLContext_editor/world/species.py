@@ -37,7 +37,7 @@ from OpenGLContext.scenegraph.vegetation.cover import (
 from OpenGLContext.scenegraph.vegetation.field import TreeSpecies
 
 __all__ = ['shipped_species', 'shipped_credits', 'species_directory',
-           'shipped_cover', 'shipped_trees', 'default_cover', 'CREDITS']
+           'shipped_cover', 'shipped_trees', 'default_cover', 'zoned_cover', 'CREDITS']
 
 def shipped_trees() -> list[TreeSpecies]:
     """The species the example world uses, their files named as the forest
@@ -160,6 +160,43 @@ def shipped_cover(directory: str | None = None) -> list[CoverSpecies]:
                 raise LookupError(
                     "%s is part of the '%s' ground cover and is not in %s"
                     % (os.path.basename(part), one.name, where))
+    return found
+
+
+#: The canopy closure each role grows under, from the trees outward: brush under
+#: and about them, weeds at their fringe, grass in the open.
+UNDERBRUSH = (0.5, 16.0)
+WEEDS = (0.12, 1.0)
+OPEN_GROUND = (0.0, 0.35)
+
+#: For a plant of the shipped set, by the start of its name: the canopy it grows
+#: under, its density per square metre and its height in metres.
+ZONES = {
+    'fern': (UNDERBRUSH, 0.3, 0.7),
+    'shrub': (UNDERBRUSH, 0.25, 1.0),
+    'nettle': (WEEDS, 0.25, 0.5),
+    'periwinkle': (WEEDS, 0.15, 0.3),
+    'grass_medium_01': (OPEN_GROUND, 0.8, 0.3),
+    'grass_medium_02': (OPEN_GROUND, 0.7, 0.45),
+}
+
+
+def zoned_cover(species: list[CoverSpecies]) -> list[CoverSpecies]:
+    """The cover of a world grown in stands: each plant in its ring about the trees.
+
+    One plant of each kind in :data:`ZONES` is kept, at that density and height;
+    a plant of no kind listed is left as it is.
+    """
+    found: list[CoverSpecies] = []
+    taken: set[str] = set()
+    for one in species:
+        kind = next((start for start in ZONES if one.name.startswith(start)), None)
+        if kind is None:
+            found.append(one)
+        elif kind not in taken:
+            taken.add(kind)
+            canopy, density, height = ZONES[kind]
+            found.append(one.varied(canopy=list(canopy), density=density, height=height))
     return found
 
 

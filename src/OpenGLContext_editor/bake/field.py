@@ -96,6 +96,9 @@ class FieldTerrainLayer:
     control_size: int = DEFAULT_CONTROL_SIZE
     layers: Sequence[str] = DEFAULT_LAYERS
     rules: Sequence[LayerRule] = DEFAULT_RULES
+    #: ``(layer, mask)`` pairs painted over what the rules say, ``mask(x, z)``
+    #: from 0 to 1, before the road is painted over them.
+    patches: Sequence[tuple[int, Any]] = ()
     road: Any = None
     road_layer: int = 3
     #: How far out the corridor reaches at each *segment* of the road, in
@@ -188,12 +191,13 @@ class FieldTerrainLayer:
         return '%s-%s.png' % (self.name, part)
 
     def _painted(self) -> list[tuple[int, np.ndarray]]:
-        """Masks the rules could not have worked out: so far, the road's."""
-        if self.road is None:
-            return []
+        """Masks the rules could not have worked out: the patches, then the road's."""
         size = self.control_size
         axis = np.linspace(-self.side / 2.0, self.side / 2.0, size)
         x, z = np.meshgrid(axis, axis)
+        painted = [(layer, np.asarray(mask(x, z), dtype='d')) for layer, mask in self.patches]
+        if self.road is None:
+            return painted
         corridor = (self.road_corridor if self.road_corridor is not None
                     else self.road.profile.total_width * ROAD_CORRIDOR)
         cut = (np.asarray(self.road_cut, dtype='d')
@@ -213,4 +217,4 @@ class FieldTerrainLayer:
         # driver sees through the portal is the lining, and the hillside above
         # is hillside.
         cover *= self.road.segment_on_ground[segment]
-        return [(self.road_layer, cover)]
+        return painted + [(self.road_layer, cover)]

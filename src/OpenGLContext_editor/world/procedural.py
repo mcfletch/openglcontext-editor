@@ -91,7 +91,9 @@ from OpenGLContext_editor.world.species import (
     shipped_cover,
     shipped_credits,
     shipped_species,
+    zoned_cover,
 )
+from OpenGLContext_editor.world.stands import STAND_SPACING, Stands
 from OpenGLContext_editor.world.structures import Op, choose_structures
 
 if TYPE_CHECKING:
@@ -108,15 +110,15 @@ if TYPE_CHECKING:
 #: a height lookup, a distance-to-road query and four more lookups for the
 #: slope. On a four-kilometre world that was eight million candidates for half a
 #: million trees, and most of what a bake spent.
-TREE_DENSITY = 0.148
+TREE_DENSITY = 0.045
 
 #: How much room a tree keeps to itself, in metres: a fixed part plus a share of
 #: its own height, so a mature tree holds more ground than a sapling. This is
 #: what sets the density of the finished stand -- at these numbers a stand of
 #: fifteen-metre firs closes up at about two metres between trunks, which is a
 #: wood you cannot see through rather than trees standing on a lawn.
-TREE_SPACING = 0.55
-TREE_SPACING_PER_METRE = 0.085
+TREE_SPACING = 1.0
+TREE_SPACING_PER_METRE = 0.06
 
 #: Where trees will grow: this far above the world's own waterline, below the
 #: treeline, and off anything a tree would slide down. The treeline is quoted
@@ -508,6 +510,8 @@ class ProceduralWorld:
                      'beside the tileset, or instanced into the tiles',
                      choices=('field', 'tiles')),
         WorldSetting('tree_density', float, 'trees per square metre'),
+        WorldSetting('stand_spacing', float,
+                     'metres between the stands the trees grow in; 0 for an even forest'),
         WorldSetting('tree_height', float,
                      'how tall a full-grown tree is, in metres'),
         WorldSetting('field_resolution', int,
@@ -545,6 +549,7 @@ class ProceduralWorld:
     extent: float = 4096.0
     resolution: int = 33
     tree_density: float = TREE_DENSITY
+    stand_spacing: float = STAND_SPACING
     tree_height: float = 15.0
     seed: int = 11
     road: bool = True
@@ -1371,11 +1376,30 @@ class ProceduralWorld:
             control_size=self.control_size,
             layers=list(GROUND_LAYERS),
             rules=list(ground_rules(self.water_level)),
+            patches=self._ground_patches(),
             road=self.circuit() if self.road else None,
             road_layer=GROUND_LAYERS.index('dirt'),
             road_corridor=self._corridor(),
             drawn=self.ground,
             name='terrain')
+
+    def stands(self) -> Stands | None:
+        """Where the trees grow, or None for an even forest or none."""
+        if self.stand_spacing <= 0.0 or self.tree_density <= 0.0:
+            return None
+        return Stands(self.extent, spacing=self.stand_spacing, seed=self.seed)
+
+    def _ground_patches(self) -> list[tuple[int, Any]]:
+        """Forest floor under the stands, and bare rock breaking the open ground between them."""
+        stands = self.stands()
+        if stands is None:
+            return []
+
+        def floor(x: Any, z: Any) -> Any:
+            return np.clip((1.3 - stands.closeness(x, z)) / 0.4, 0.0, 1.0)
+
+        return [(GROUND_LAYERS.index('forest_floor'), floor),
+                (GROUND_LAYERS.index('rock'), stands.outcrops)]
 
     def _corridor(self) -> float:
         """How far out the road's own ground reaches, in metres.
@@ -1430,7 +1454,7 @@ class ProceduralWorld:
             spacing=1.0 / math.sqrt(self.tree_density),
             seed=self.seed, scale_range=(0.62, 1.30),
             slope_limit=TREE_SLOPE_LIMIT, height_range=self.treeline(),
-            slope_fn=self.slope_fn(), keep=self._away_from_the_road)
+            slope_fn=self.slope_fn(), keep=self._where_trees_grow)
         if not len(placed.positions):
             return placed
         heights = placed.scales * self.tree_height
@@ -1439,6 +1463,15 @@ class ProceduralWorld:
                             priority=heights)
         return Scatter(placed.positions[keep], placed.yaws[keep],
                        placed.scales[keep])
+
+    def _where_trees_grow(self, points: np.ndarray) -> np.ndarray:
+        """Which placements are clear of the road and, in a forest of stands, in one."""
+        kept = np.asarray(self._away_from_the_road(points), dtype=bool)
+        stands = self.stands()
+        if stands is not None:
+            offered = np.random.default_rng(self.seed + 1).random(len(points))
+            kept &= offered < stands.share(points[:, 0], points[:, 2])
+        return kept
 
     def trees(self) -> Layer:
         """The forest, as whichever kind of vegetation layer was asked for."""
@@ -1484,9 +1517,10 @@ class ProceduralWorld:
         own art gets its own undergrowth.
         """
         try:
-            return shipped_cover(self.species_directory)
+            found = shipped_cover(self.species_directory)
         except LookupError:
             return None
+        return zoned_cover(found) if self.stands() is not None else found
 
     def bake(self, directory: str, **named: Any) -> BakeResult:
         """The world baked into ``directory`` as 3D Tiles, at its own depth.
