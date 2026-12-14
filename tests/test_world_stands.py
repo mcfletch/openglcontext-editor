@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 from OpenGLContext.scenegraph.vegetation.cover import CoverSpecies
 
+from OpenGLContext_editor.world.procedural import ProceduralWorld
 from OpenGLContext_editor.world.species import zoned_cover
 from OpenGLContext_editor.world.stands import FRINGE_SHARE, LONE_SHARE, Stands
 
@@ -68,3 +69,9 @@ class TestWhatGrowsAboutThem:
     def test_a_plant_it_does_not_know_is_left_as_it_was(self) -> None:
         found = {one.name: one for one in zoned_cover(self._kinds())}
         assert found['thistle'].density == 11.0 and found['thistle'].band is None
+
+
+class TestLooseStone:
+    def test_a_world_may_be_baked_without_it(self) -> None:
+        world = ProceduralWorld(extent=512.0, road=False, tree_density=0.0, loose_stones=False)
+        assert world.stone_layer() is None

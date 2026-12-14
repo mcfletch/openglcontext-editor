@@ -71,6 +71,9 @@ forest takes. `stand_spacing` sets how far apart they are in metres, and 0 plant
 an even forest; `tree_density` is the trees per square metre offered before the
 stands and the room each tree takes thin them. Under the stands the ground is
 painted forest floor, and rock breaks through in patches between them.
+`loose_stones = false` leaves the loose stone off the hillsides, and `places =
+false` leaves out the zones and their environment probes; each lightens what a
+frame draws.
 
 The shipped cover plants take their places about the stands by how much canopy is
 over them: ferns and shrubs under and about the trees, nettles and periwinkle at

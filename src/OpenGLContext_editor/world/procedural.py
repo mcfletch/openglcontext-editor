@@ -541,6 +541,7 @@ class ProceduralWorld:
         WorldSetting('road', bool, 'lay a circuit on the landscape at all'),
         WorldSetting('closed', bool, 'a lap rather than a point-to-point run, '
                      'which is a hill climb with a start and a finish'),
+        WorldSetting('loose_stones', bool, 'strew loose stone on the hillsides'),
         WorldSetting('places', bool, 'give every bore, causeway, bridge and '
                      'stretch of forest a zone: lit by an environment captured '
                      'in it, and heard with its own birdsong, surf or echo'),
@@ -648,6 +649,7 @@ class ProceduralWorld:
     #: environment captured in it and heard with its own ambience
     #: (:meth:`zone_layer`).
     places: bool = True
+    loose_stones: bool = True
     wetness: float = 0.0
     _circuit: RoadPath | None = field(default=None, init=False, repr=False)
     _terrain: Layer | None = field(default=None, init=False, repr=False)
@@ -835,6 +837,8 @@ class ProceduralWorld:
         lies in the hillside rather than resting on it at a point, and the
         bedded foot is what is both drawn and stood on.
         """
+        if not self.loose_stones:
+            return None
         placed = self.stones()
         if not len(placed.positions):
             return None
