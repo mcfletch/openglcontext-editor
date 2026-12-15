@@ -45,8 +45,8 @@ class TestTheyFoldTheSameWay:
 
     @pytest.mark.parametrize('grid', [2, 3, 8, 12])
     def test_they_hold_the_same_views(self, grid):
-        assert addon.view_directions(grid) == \
-            pytest.approx(engine.view_directions(grid))
+        assert np.asarray(addon.view_directions(grid)) == \
+            pytest.approx(np.asarray(engine.view_directions(grid)))
 
     @pytest.mark.parametrize('grid', [4, 8])
     def test_they_choose_the_same_tile(self, grid):

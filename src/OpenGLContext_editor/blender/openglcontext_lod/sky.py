@@ -109,7 +109,7 @@ def _clouds(shape: tuple[int, int], generator: np.random.Generator,
         weight += amplitude
         amplitude *= 0.5
     total /= weight
-    return np.clip((total - cover) / 0.18, 0.0, 1.0)
+    return np.asarray(np.clip((total - cover) / 0.18, 0.0, 1.0))
 
 
 def _elevation(height: int) -> np.ndarray:

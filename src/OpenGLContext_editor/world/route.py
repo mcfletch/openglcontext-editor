@@ -392,7 +392,7 @@ def _fillet(before: np.ndarray, here: np.ndarray, after: np.ndarray,
     if turn < DRAWN_CORNER:
         return here.reshape(1, 2)
     # A fillet of radius R meets each leg this far back from the corner.
-    tangent = minimum / np.tan((np.pi - turn) / 2.0)
+    tangent = float(minimum / np.tan((np.pi - turn) / 2.0))
     if tangent <= 1e-9:
         return here.reshape(1, 2)
     if tangent > room:

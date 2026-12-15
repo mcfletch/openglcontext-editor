@@ -70,7 +70,7 @@ class _Empty:
 class TestTheLayerItBecomes:
     def test_the_world_lists_it_among_its_layers(self) -> None:
         names = [getattr(layer, 'name', None)
-                 for layer in _world(road=False).layers()]
+                 for layer in _world(road=False, forest='tiles').layers()]
         assert 'stones' in names
 
     def test_it_is_seated_on_the_ground_the_world_is_collided_against(self) -> None:

@@ -109,7 +109,7 @@ def species_directory() -> str:
         raise LookupError(
             "the example world's trees come from openglcontext-forest-demo, "
             "which is not installed. Install it, pass a directory of your own "
-            "to shipped_species(), or bake the world with trees='tiles'."
+            "to shipped_species(), or bake the world with forest='tiles'."
         ) from error
     return os.path.join(os.path.dirname(openglcontext_forest_demo.__file__),
                         'assets')
