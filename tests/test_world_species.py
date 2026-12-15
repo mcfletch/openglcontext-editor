@@ -5,7 +5,14 @@ A species is a scenegraph node, and a node's fields can be set. The example
 world's species are made afresh for each caller, so one that retunes a tree
 for its own world does not retune every world after it.
 """
+import re
+import sys
+from dataclasses import fields
+
+import pytest
+
 from OpenGLContext_editor.world import species
+from OpenGLContext_editor.world.procedural import ProceduralWorld
 
 
 class TestTheExampleWorldsSpecies:
@@ -27,3 +34,12 @@ class TestTheExampleWorldsSpecies:
         taller = species.default_cover().varied(height=1.2)
         assert taller.height == 1.2
         assert species.default_cover().height == 0.5
+
+
+class TestAMachineWithoutTheForestDemo:
+    def test_the_way_round_names_a_setting_the_world_has(self, monkeypatch) -> None:
+        monkeypatch.setitem(sys.modules, 'openglcontext_forest_demo', None)
+        with pytest.raises(LookupError) as raised:
+            species.species_directory()
+        named = re.search(r"(\w+)='tiles'", str(raised.value))
+        assert named and named.group(1) in {one.name for one in fields(ProceduralWorld)}

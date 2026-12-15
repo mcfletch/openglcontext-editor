@@ -36,8 +36,8 @@ jobs:
       # the right way out. A bare runner has no GL at all, so Mesa is installed
       # for it to rasterise with.
       #
-      # No X server and no Xvfb: the fixture asks for the EGL backend, which
-      # takes a context off the device with no display server in the picture.
+      # No X server and no Xvfb: the run names the EGL backend, which takes a
+      # context off the device with no display server in the picture.
       # libegl-mesa0 is the one that matters -- it provides the EGL device
       # platform, and with it the software device the frame is drawn on.
       - name: Install Mesa
@@ -56,10 +56,17 @@ jobs:
       #
       # LIBGL_ALWAYS_SOFTWARE because there is no GPU here and a driver that
       # finds none should rasterise rather than fail.
+      #
+      # Both OPENGLCONTEXT variables are needed. TEST_WINDOWING gives the tests
+      # that open a context of their own an offscreen one. BACKEND is what
+      # `oglc-view` opens, and the engine's pytest plugin names GLFW for it
+      # where nothing else has been named.
       - name: Run tox
         run: tox run -e py$(echo "${{ matrix.python-version }}" | tr -d '.')
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
+          OPENGLCONTEXT_BACKEND: egl
+          OPENGLCONTEXT_TEST_WINDOWING: offscreen
 
   lint:
     name: lint and types

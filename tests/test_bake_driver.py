@@ -339,7 +339,8 @@ class TestAWorldBakedAtItsOwnDepth:
     def _world(depth):
         return ProceduralWorld(extent=256.0, depth=depth, road=False,
                                tree_density=0.0, field_resolution=65,
-                               control_size=64, ground='tiles', places=False)
+                               control_size=64, ground='tiles', places=False,
+                               forest='tiles')
 
     @staticmethod
     def _deepest(tile, level=0):
