@@ -373,12 +373,14 @@ class TestTheAddOnVersionOnEveryPython:
         """Python 3.10 has no tomllib; the dependency on tomli covers it.
 
         The reader is chosen when the module is imported, so a fresh
-        interpreter imports it with ``tomllib`` absent and the standard
-        library's reader standing in as ``tomli``.
+        interpreter imports it with ``tomllib`` absent and a reader standing in
+        as ``tomli``: the standard library's where it has one, else ``tomli``
+        itself.
         """
         code = (
-            "import sys, tomllib;"
-            "sys.modules['tomli'] = tomllib;"
+            "import importlib, sys;"
+            "name = 'tomllib' if sys.version_info >= (3, 11) else 'tomli';"
+            "sys.modules['tomli'] = importlib.import_module(name);"
             "sys.modules['tomllib'] = None;"
             "from OpenGLContext_editor import blender;"
             "print(blender.addon_version())"
