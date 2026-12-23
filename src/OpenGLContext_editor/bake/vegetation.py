@@ -30,6 +30,7 @@ scatters it around the camera. See
 from __future__ import annotations
 
 import io
+import math
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -37,12 +38,14 @@ from typing import Any
 
 import numpy as np
 from OpenGLContext.loaders.gltf.writer import ReferencedImage, SceneNode
+from OpenGLContext.scenegraph import cutout
 from OpenGLContext.scenegraph.vegetation import treemesh
 from OpenGLContext.scenegraph.vegetation.cover import CoverSpecies
 from OpenGLContext.scenegraph.vegetation.field import TreeSpecies
 
+from OpenGLContext_editor.bake import treelod
 from OpenGLContext_editor.bake.bounds import BoundingBox
-from OpenGLContext_editor.bake.layers import InstanceLayer, yaw_quaternions
+from OpenGLContext_editor.bake.layers import ByDistance, InstanceLayer, yaw_quaternions
 
 #: Where a world keeps the files its trees are drawn from, relative to the
 #: tileset. A directory rather than the tileset's own, because a species is
@@ -234,6 +237,37 @@ def _places(sources: Sequence[str]) -> dict[str, str]:
     return placed
 
 
+#: The distance in metres at which a tree of :data:`REFERENCE_HEIGHT` leaves
+#: its full mesh for the reduced one, and that one for the card.
+FULL_DISTANCE = 25.0
+MIDDLE_DISTANCE = 70.0
+REFERENCE_HEIGHT = 15.0
+#: The half-height of the view those distances are measured in: 60 degrees.
+_TANGENT = math.tan(math.radians(30.0))
+
+
+def _coverage(mesh: Any, distance: float) -> float:
+    """The share of the window's height ``mesh``, on a reference tree, spans at ``distance``."""
+    positions = np.asarray(mesh.positions, 'd')
+    radius = np.linalg.norm(positions.max(axis=0) - positions.min(axis=0)) / 2.0
+    return float(radius * REFERENCE_HEIGHT / (distance * _TANGENT))
+
+
+def _rungs(entry: TreeSpecies, picture: Any) -> list[ByDistance]:
+    """A species' trunk and foliage, each with the levels it is drawn at by distance.
+
+    Beyond :data:`MIDDLE_DISTANCE` the foliage's last level is the species' card,
+    which stands for the whole tree, so the trunk draws nothing there.
+    """
+    trunk, crown = treemesh.near_meshes(entry, texture=picture)
+    return [
+        ByDistance([trunk, treelod.simpler_trunk(trunk)],
+                   [_coverage(trunk, FULL_DISTANCE), _coverage(trunk, MIDDLE_DISTANCE)]),
+        ByDistance([crown, treelod.thinned_crown(crown), treemesh.card_mesh(entry, texture=picture)],
+                   [_coverage(crown, FULL_DISTANCE), _coverage(crown, MIDDLE_DISTANCE), 0.0]),
+    ]
+
+
 @dataclass
 class TreeInstanceLayer:
     """Trees instanced into the tiles: each species' mesh near, its card far.
@@ -285,7 +319,7 @@ class TreeInstanceLayer:
             self._layers.append(InstanceLayer(
                 positions=self.positions[mine], rotations=yaw_quaternions(self.yaws[mine]),
                 scales=self.heights[mine],
-                lods=[(0.0, treemesh.near_meshes(entry, texture=self._picture)),
+                lods=[(0.0, _rungs(entry, self._picture)),
                       (self.card_error, treemesh.card_mesh(entry, texture=self._picture))],
                 max_instances=max(1, self.max_instances // len(self.species)),
                 name=self.name))
@@ -309,8 +343,9 @@ class TreeInstanceLayer:
         return [node for layer in self._layers for node in layer.content(region, error)]
 
     def assets(self) -> dict[str, bytes]:
+        """The species' pictures, their transparent pixels coloured for mipmapping."""
         written: dict[str, bytes] = {}
         for source, name in self._places.items():
             with open(source, 'rb') as handle:
-                written[name] = handle.read()
+                written[name] = cutout.bled_png(handle.read())
         return written

@@ -66,9 +66,10 @@ tiles. Both default to `field`, which is what the shipped world wants.
 
 Both take their trees from the `openglcontext-forest/art` content pack: a fir
 and a Noel pine, and for a `field` forest two maples as well. A `tiles` forest
-holds the fir (7,784 triangles) and the pine (5,192) in its finest tiles and two
-crossed cards, 4 triangles, in every coarser one, with their pictures written
-once under `trees/`. A bake on a machine without the pack
+holds instanced trees in its finest tiles that the engine draws by distance: the
+full fir (7,784 triangles) or pine (5,192) within 25 m, a reduced mesh to 70 m
+and two crossed cards, 4 triangles, beyond. Coarser tiles hold the cards, and
+the pictures are written once under `trees/`. A bake on a machine without the pack
 raises an error naming the command that fetches it:
 
 ```bash

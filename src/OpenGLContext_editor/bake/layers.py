@@ -364,6 +364,21 @@ def yaw_quaternions(yaws: Any) -> np.ndarray:
 
 
 @dataclass
+class ByDistance:
+    """One rung of an :class:`InstanceLayer` whose instances each choose their own level.
+
+    ``levels`` are meshes, finest first, and ``coverage`` the share of the
+    window's height at which each is drawn: written as ``MSFT_lod`` on the
+    instanced node, so the engine draws each instance at the level its size on
+    screen asks for. One figure more than the levels need not be given; a
+    final 0 keeps the last level however small.
+    """
+
+    levels: Sequence[Any]
+    coverage: Sequence[float]
+
+
+@dataclass
 class InstanceLayer:
     """One mesh placed many times, written as ``EXT_mesh_gpu_instancing``.
 
@@ -427,8 +442,17 @@ class InstanceLayer:
             rotations=(None if self.rotations is None
                        else np.asarray(self.rotations, 'f')[inside]),
             scales=None if self.scales is None else self.scales[inside])
-        return [SceneNode(mesh=mesh, instances=instances, name=self.name)
-                for mesh in self.mesh_for(error)]
+        return [self._node(mesh, instances) for mesh in self.mesh_for(error)]
+
+    def _node(self, mesh: Any, instances: InstanceSet) -> SceneNode:
+        if not isinstance(mesh, ByDistance):
+            return SceneNode(mesh=mesh, instances=instances, name=self.name)
+        finest, *coarser = mesh.levels
+        return SceneNode(
+            mesh=finest, instances=instances, name=self.name,
+            lod=[SceneNode(mesh=level, instances=instances, name=self.name)
+                 for level in coarser],
+            lod_coverage=list(mesh.coverage))
 
 
 # --- meshes placed once -------------------------------------------------------
