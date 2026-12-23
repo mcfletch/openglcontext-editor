@@ -364,6 +364,7 @@ def _bake(found: Targets, plans: list[GridPlan], size: int, bounces: int, window
     lights = scene(world)
 
     class Baker(Context):
+        api = 'gl'   # the engine's bake passes draw with desktop OpenGL
         windowSystemName = 'offscreen'
         renderer = 'pbr'
         profile = 'core'

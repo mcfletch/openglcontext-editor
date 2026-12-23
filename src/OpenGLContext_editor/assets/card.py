@@ -169,7 +169,7 @@ def bake_card(model: str, mesh: int | str, texture: Any, out: str,
     across = 2.0 * half_width / height
     wide = max(int(round(size * min(across, WIDEST))), 1)
 
-    with hidden_window('bake card', size=(64, 64)):
+    with hidden_window('bake card', size=(64, 64), api='gl'):
         program = compileProgram(
             compileShader(_VERTEX, GL_VERTEX_SHADER),
             compileShader(_FRAGMENT, GL_FRAGMENT_SHADER))

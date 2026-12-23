@@ -283,6 +283,7 @@ def _bake_tile(content: str, path: str, stem: str, lamps: int, scene: Callable[[
     lights = scene(loaded.group)
 
     class Baker(Context):
+        api = 'gl'   # the engine's bake passes draw with desktop OpenGL
         windowSystemName = 'offscreen'
         renderer = 'pbr'
         profile = 'core'
