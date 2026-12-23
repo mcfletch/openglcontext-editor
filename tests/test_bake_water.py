@@ -70,8 +70,21 @@ class TestWhatItPutsThere:
     def test_the_water_covers_the_whole_tile(self):
         """A lake does not stop halfway across one."""
         mesh = self._sheet().mesh
+        # A swell moves the surface sideways as well as up, edges included.
         assert (float(mesh.positions[:, 0].min()),
-                float(mesh.positions[:, 0].max())) == pytest.approx((-50.0, 50.0))
+                float(mesh.positions[:, 0].max())) == pytest.approx(
+                    (-50.0, 50.0), abs=LAKE.amplitude)
+
+    def test_neighbouring_tiles_meet_without_a_crack(self):
+        """Both tiles move a vertex on their shared edge to the same place."""
+        west, east = (
+            _over(BoundingBox((x, -40.0, -50.0), (x + 50.0, 40.0, 50.0)),
+                  _layer())[0].mesh.positions
+            for x in (-50.0, 0.0))
+        near = [points[np.abs(points[:, 0]) <= LAKE.amplitude] for points in (west, east)]
+        west_edge, east_edge = (edge[np.argsort(edge[:, 2])] for edge in near)
+        assert len(west_edge) > 2
+        assert west_edge == pytest.approx(east_edge, abs=1e-4)
 
     def test_and_lies_at_the_waterline(self):
         """Sits at it rather than being flat on it: a lake carries a swell, so
@@ -92,7 +105,8 @@ class TestWhatItPutsThere:
         """Water is not baked over ground the world does not have."""
         region = BoundingBox((-200.0, -40.0, -200.0), (0.0, 40.0, 0.0))
         mesh = _over(region, _layer())[0].mesh
-        assert float(mesh.positions[:, 0].min()) == pytest.approx(-100.0)
+        assert float(mesh.positions[:, 0].min()) == pytest.approx(
+            -100.0, abs=LAKE.amplitude)
 
     def test_the_node_says_what_it_is(self):
         assert 'water' in self._sheet().name
