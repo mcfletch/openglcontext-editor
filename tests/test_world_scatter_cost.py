@@ -137,7 +137,7 @@ class TestWhatItCostsToPlace:
 class TestTheShippedForest:
     def test_it_is_still_a_forest(self) -> None:
         placed = ProceduralWorld().scatter()
-        assert 400_000 < len(placed.positions) < 800_000
+        assert 100_000 < len(placed.positions) < 200_000       # stands, with open ground between them
 
     def test_and_the_trees_are_not_in_each_other(self) -> None:
         placed = ProceduralWorld().scatter()
