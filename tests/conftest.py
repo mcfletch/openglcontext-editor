@@ -8,6 +8,9 @@ a viewer sees is the straight lines the mesh draws between its samples.
 
 import numpy as np
 import pytest
+from OpenGLContext.scenegraph.vegetation import treeart
+
+from tests.treefixture import write_species
 
 
 def surface_height(positions, indices, x, z):
@@ -52,3 +55,19 @@ def asset_cache_is_not_the_real_one(tmp_path_factory, monkeypatch):
     """
     monkeypatch.setenv('OPENGLCONTEXT_POLYHAVEN',
                        str(tmp_path_factory.mktemp('polyhaven')))
+
+
+@pytest.fixture(scope='session')
+def tree_files(tmp_path_factory):
+    """The files of the example world's species, made of a few triangles."""
+    return write_species(str(tmp_path_factory.mktemp('trees')))
+
+
+@pytest.fixture(autouse=True)
+def trees_are_the_fixture(tree_files, monkeypatch):
+    """Grow test worlds from :func:`tree_files` rather than a content pack.
+
+    A suite that fetched the pack would need a network, and one that read an
+    installed copy would bake whatever that machine happened to hold.
+    """
+    monkeypatch.setattr(treeart, 'tree_directory', lambda: tree_files)

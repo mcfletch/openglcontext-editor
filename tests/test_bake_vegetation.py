@@ -16,7 +16,6 @@ from OpenGLContext.scenegraph.vegetation.field import TreeSpecies
 from OpenGLContext_editor.bake.vegetation import VegetationLayer
 from OpenGLContext_editor.world.species import (
     shipped_cover,
-    species_are_available,
 )
 
 
@@ -152,8 +151,6 @@ class TestTheCoverRecord:
 
 class TestTheShippedCover:
     def _cover(self):
-        if not species_are_available():
-            pytest.skip("the example world's assets are not installed")
         return shipped_cover()
 
     def test_the_example_world_has_some(self) -> None:

@@ -12,7 +12,6 @@ from OpenGLContext.scenegraph.road import RoadProfile
 from OpenGLContext_editor.bake.bounds import BoundingBox
 from OpenGLContext_editor.world.procedural import ProceduralWorld
 from OpenGLContext_editor.world.road import RoadLayer, RoadPath
-from OpenGLContext_editor.world.species import species_are_available
 
 PROFILE = RoadProfile(lane_width=3.6, lanes=2)
 REGION = BoundingBox((-400.0, -50.0, -50.0), (400.0, 100.0, 450.0))
@@ -65,8 +64,6 @@ class TestWhatTheSurfaceCarries:
 
 class TestTheShippedWorld:
     def test_its_circuit_runs_through_its_own_shade(self) -> None:
-        if not species_are_available():
-            pytest.skip("the example world's trees are not installed")
         world = ProceduralWorld(extent=1024.0, field_resolution=257,
                                 control_size=256)
         shade = world.canopy_shade()

@@ -64,6 +64,21 @@ refines.
 to draw from how far each is from the camera; `--forest tiles` puts them in the
 tiles. Both default to `field`, which is what the shipped world wants.
 
+Both take their trees from the `openglcontext-forest/art` content pack: a fir
+and a Noel pine, and for a `field` forest two maples as well. A `tiles` forest
+holds the fir (7,784 triangles) and the pine (5,192) in its finest tiles and two
+crossed cards, 4 triangles, in every coarser one, with their pictures written
+once under `trees/`. A bake on a machine without the pack
+raises an error naming the command that fetches it:
+
+```bash
+python -m OpenGLContext.scenegraph.vegetation.treeart
+```
+
+`species_directory` names a directory of your own tree files instead. The fir,
+pine and maple models are CC-BY 4.0, and the bake writes their attribution into
+the tileset's copyright and `CREDITS.txt`; a world distributed with them keeps it.
+
 The trees grow in **stands**: ragged clumps a dense heart across, about 55 m
 apart, with open ground between them and the odd tree standing alone. Their
 crowns run together from a distance, at about a quarter of the trees an even

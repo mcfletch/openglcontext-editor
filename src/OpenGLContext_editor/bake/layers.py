@@ -354,6 +354,15 @@ def _as_meshes(rung: Any) -> list[Any]:
     return [rung]
 
 
+def yaw_quaternions(yaws: Any) -> np.ndarray:
+    """Yaws in radians as (N,4) xyzw quaternions about +Y."""
+    angles = np.asarray(yaws, dtype='d') * 0.5
+    out = np.zeros((len(angles), 4), dtype='f')
+    out[:, 1] = np.sin(angles)
+    out[:, 3] = np.cos(angles)
+    return out
+
+
 @dataclass
 class InstanceLayer:
     """One mesh placed many times, written as ``EXT_mesh_gpu_instancing``.

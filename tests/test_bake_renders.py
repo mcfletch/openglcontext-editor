@@ -50,14 +50,14 @@ DEPTH = 2
 
 
 @pytest.fixture(scope='module')
-def rendered(tmp_path_factory):
+def rendered(tmp_path_factory, tree_files):
     """Bake a world, render one frame of it from inside, return the pixels."""
     directory = tmp_path_factory.mktemp('rendered')
-    # `forest='tiles'` grows the trees from generated conifer meshes
-    # rather than from the demo's tree files, so what is rendered here is
-    # this package's own and needs no optional install.
+    # `forest='tiles'` instances the trees into the tiles, so the viewer draws
+    # them as ordinary glTF. Their files are the suite's fixture species, which
+    # need no content pack.
     world = ProceduralWorld(extent=EXTENT, resolution=17, seed=11,
-                            forest='tiles')
+                            forest='tiles', species_directory=tree_files)
     result = bake_world(world.layers(), str(directory), depth=DEPTH)
     # Stand on the circuit and look along it, rather than at a pose written
     # down here: what the world looks like is the world's business, and a fixed

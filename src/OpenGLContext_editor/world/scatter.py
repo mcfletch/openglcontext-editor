@@ -30,6 +30,7 @@ import numpy as np
 from OpenGLContext.loaders.tiles3d.scatter import Scatter
 
 from OpenGLContext_editor.bake.bounds import BoundingBox
+from OpenGLContext_editor.bake.layers import yaw_quaternions as yaw_quaternions
 
 HeightFn = Callable[[Any, Any], Any]
 
@@ -156,13 +157,6 @@ def surface_slope(height_fn: HeightFn, x: Any, z: Any,
     return angle
 
 
-def yaw_quaternions(yaws: Any) -> np.ndarray:
-    """Yaws in radians as (N,4) xyzw quaternions about +Y."""
-    angles = np.asarray(yaws, dtype='d') * 0.5
-    out = np.zeros((len(angles), 4), dtype='f')
-    out[:, 1] = np.sin(angles)
-    out[:, 3] = np.cos(angles)
-    return out
 
 
 def settle_onto(height_fn: HeightFn, positions: Any,

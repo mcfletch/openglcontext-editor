@@ -7,8 +7,10 @@ chose. The toolkit ships none: art is the caller's, and a baker that carried a
 default forest in its wheel would make every world made with it look the same.
 
 What is here is the *shipped example* world's answer, which is the forest demo's
-species set. It is used when that package is installed, and
-:func:`shipped_species` says plainly what to do when it is not.
+species set: the engine's two conifers
+(:mod:`OpenGLContext.scenegraph.vegetation.treeart`) and two maples, from the
+forest art content pack. Where the pack is not on the machine,
+:func:`species_directory` raises with the command that fetches it.
 
 The ground *cover* between the trees comes from the same place:
 :func:`shipped_cover` is the set of plants the demo grows -- grass, fern,
@@ -29,6 +31,7 @@ import os
 from typing import Any
 
 import numpy as np
+from OpenGLContext.scenegraph.vegetation import treeart
 from OpenGLContext.scenegraph.vegetation.cover import (
     COVER_MANIFEST,
     CoverSpecies,
@@ -49,13 +52,7 @@ def shipped_trees() -> list[TreeSpecies]:
     fields can be set, so a caller's changes are its own. ``varied()`` makes a
     changed copy.
     """
-    return [
-        TreeSpecies(name='fir', mesh='fir.npz', solidTexture='fir_bark.png',
-                    foliageTexture='fir_branch.png', impostor='fir_imp.png',
-                    cardWidth=0.50),
-        TreeSpecies(name='noel', mesh='noel.npz', solidTexture='noel_bark.png',
-                    foliageTexture='noel_branch.png', impostor='noel_imp.png',
-                    cardWidth=0.55),
+    return treeart.shipped_conifers() + [
         TreeSpecies(name='maple0', mesh='maple0.npz',
                     solidTexture='maple_bark.png',
                     foliageTexture='maple_leaves.png',
@@ -89,9 +86,8 @@ CREDITS = (
     "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), which "
     "requires no attribution; the clumps and cards here are baked from them "
     "and are CC0 as well.",
-    "Tree models: 'Fir tree' by Georgeous (https://skfb.ly/pA8TG), "
-    "'Noel_Pine_Tree' by 3D Error 404 (https://skfb.ly/6XHoJ) and "
-    "'Maple trees pack' by LOLIPOP (https://skfb.ly/p9tGx), all CC-BY 4.0 "
+    *treeart.CONIFER_CREDITS,
+    "Tree models: 'Maple trees pack' by LOLIPOP (https://skfb.ly/p9tGx), CC-BY 4.0 "
     "(http://creativecommons.org/licenses/by/4.0/); the meshes, textures and "
     "impostor cards here are derivative works and carry the same licence.",
 )
@@ -100,19 +96,13 @@ CREDITS = (
 def species_directory() -> str:
     """Where the example world's tree files are.
 
-    They are the forest demo's, which packages them; a world of your own points
+    The engine's forest art pack, or the forest demo's checkout
+    (:func:`~OpenGLContext.scenegraph.vegetation.treeart.tree_directory`,
+    whose :class:`~OpenGLContext.contentpacks.application.NotInstalled` names
+    the command that fetches it). A world of your own points
     :func:`shipped_species` at its own directory instead.
     """
-    try:
-        import openglcontext_forest_demo  # noqa: PLC0415 optional, not a dependency
-    except ImportError as error:
-        raise LookupError(
-            "the example world's trees come from openglcontext-forest-demo, "
-            "which is not installed. Install it, pass a directory of your own "
-            "to shipped_species(), or bake the world with forest='tiles'."
-        ) from error
-    return os.path.join(os.path.dirname(openglcontext_forest_demo.__file__),
-                        'assets')
+    return treeart.tree_directory()
 
 
 def shipped_species(directory: str | None = None) -> list[TreeSpecies]:
@@ -123,18 +113,7 @@ def shipped_species(directory: str | None = None) -> list[TreeSpecies]:
     species missing its bark is a tree that fails to draw at the moment a player
     walks up to it rather than at the moment the world is baked.
     """
-    where = directory or species_directory()
-    found = []
-    for entry in shipped_trees():
-        species = entry.beside(where)
-        for part in (species.mesh, species.solidTexture,
-                     species.foliageTexture, species.impostor):
-            if not os.path.exists(part):
-                raise LookupError(
-                    "%s is part of the '%s' tree and is not in %s"
-                    % (os.path.basename(part), species.name, where))
-        found.append(species)
-    return found
+    return treeart.resolve(shipped_trees(), directory or species_directory())
 
 
 def shipped_cover(directory: str | None = None) -> list[CoverSpecies]:

@@ -17,7 +17,6 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import numpy as np
-from OpenGLContext.loaders.tiles3d import foliage
 from OpenGLContext.loaders.tiles3d.procedural import (
     WATER_LEVEL,
     terrain_colors,
@@ -25,7 +24,6 @@ from OpenGLContext.loaders.tiles3d.procedural import (
 from OpenGLContext.loaders.tiles3d.scatter import Scatter
 from OpenGLContext.loaders.tiles3d.vegetation import poisson_thin
 from OpenGLContext.scenegraph.gantry import GantryProfile
-from OpenGLContext.scenegraph.pbrmesh import PBRMesh
 from OpenGLContext.scenegraph.props import Prop, RockProfile, rock_mesh
 from OpenGLContext.scenegraph.road import (
     MAXIMUM_BANK,
@@ -40,8 +38,8 @@ from OpenGLContext.scenegraph.roadworks import (
 )
 from OpenGLContext.scenegraph.terrain import GROUND_RELIEF, LayerRule, Relief, Reliefs, RockRelief
 from OpenGLContext.scenegraph.terrain.splat import SplatTerrain
+from OpenGLContext.scenegraph.vegetation import treeart
 
-from OpenGLContext_editor.bake.assets import combined_mesh, meshes_from_gltf
 from OpenGLContext_editor.bake.bounds import BoundingBox
 from OpenGLContext_editor.bake.driver import BakeResult, bake_world, root_error_for
 from OpenGLContext_editor.bake.field import FieldTerrainLayer
@@ -50,7 +48,6 @@ from OpenGLContext_editor.bake.layers import (
     HeightfieldLayer,
     HeightFn,
     Holes,
-    InstanceLayer,
     Layer,
     WaterLayer,
 )
@@ -58,7 +55,7 @@ from OpenGLContext_editor.bake.props import PropLayer
 from OpenGLContext_editor.bake.rivers import RiverLayer
 from OpenGLContext_editor.bake.signs import SignLayer
 from OpenGLContext_editor.bake.stones import StoneLayer
-from OpenGLContext_editor.bake.vegetation import VegetationLayer
+from OpenGLContext_editor.bake.vegetation import TreeInstanceLayer, VegetationLayer
 from OpenGLContext_editor.bake.zones import ZonesLayer, place_sounds, zone_records
 from OpenGLContext_editor.world.character import corner_radii, road_character
 from OpenGLContext_editor.world.gantry import StartFinish, start_finish
@@ -80,7 +77,7 @@ from OpenGLContext_editor.world.route import (
     ease_route,
     hold_corners,
 )
-from OpenGLContext_editor.world.scatter import scatter_on_heightfield, yaw_quaternions
+from OpenGLContext_editor.world.scatter import scatter_on_heightfield
 from OpenGLContext_editor.world.signs import (
     POSTED_LIMIT,
     sign_placements,
@@ -130,9 +127,9 @@ TREE_FREEBOARD = 1.0
 TREELINE = 330.0
 TREE_SLOPE_LIMIT = 52.0
 
-#: The tile error at which a conifer becomes two crossed cards. Roughly the
-#: point at which a tree covers a few pixels, so the swap is not seen.
-IMPOSTOR_ERROR = 8.0
+#: The tile error at which a tree becomes two crossed cards: any above 0, so
+#: only the finest tiles hold the meshes, at thousands of triangles a tree.
+IMPOSTOR_ERROR = 1e-3
 
 #: The circuit: an oval bent out of round by two harmonics, so it has long
 #: straights, a pair of fast sweepers and one slower complex, rather than being
@@ -438,10 +435,7 @@ CREDITS = (
 )
 
 #: What each way of carrying the forest has to say for itself.
-TILE_TREE_CREDITS = (
-    "Tree geometry and foliage textures: generated procedurally by "
-    "OpenGLContext (BSD-3-Clause).",
-)
+TILE_TREE_CREDITS = treeart.CONIFER_CREDITS
 FIELD_GROUND_CREDITS = (
     "Ground detail materials: ambientCG (CC0 1.0), fetched and cached at first "
     "use.",
@@ -484,8 +478,10 @@ class ProceduralWorld:
     table beside the tileset, drawn by the runtime as real geometry near the
     camera and cards beyond it -- which is how a forest of a quarter of a
     million costs what it does. ``'tiles'`` places them into the tile tree
-    instead, as instanced copies of one procedural conifer, which needs no tree
-    assets at all.
+    instead, as instanced fir and Noel pine, meshes in the fine tiles and cards in
+    the coarse ones, which any 3D Tiles viewer draws. Both take their trees from
+    the forest art pack (:mod:`~OpenGLContext_editor.world.species`), or from
+    ``species_directory``.
 
     ``ground`` is how the landscape is carried. ``'field'`` writes it once as a
     height image and a splat control map beside the tileset, which a viewer
@@ -1485,12 +1481,13 @@ class ProceduralWorld:
             raise ValueError("a world's forest is 'field' or 'tiles', not %r"
                              % (self.forest,))
         placed = self.scatter()
-        return InstanceLayer(
-            positions=placed.positions,
-            rotations=yaw_quaternions(placed.yaws),
-            scales=placed.scales,
-            lods=[(0.0, conifer_mesh(self.tree_height, self.seed)),
-                  (IMPOSTOR_ERROR, impostor_mesh(self.tree_height, self.seed))],
+        species = treeart.conifer_species(self.species_directory)
+        return TreeInstanceLayer(
+            positions=placed.positions, yaws=placed.yaws,
+            heights=placed.scales * self.tree_height,
+            species=species, card_error=IMPOSTOR_ERROR,
+            species_id=np.random.default_rng(self.seed).integers(
+                0, len(species), len(placed.positions)),
             name='trees')
 
     def tree_field(self) -> VegetationLayer:
@@ -1711,19 +1708,3 @@ def _uneven_turns(count: int, spread: float, seed: int) -> np.ndarray:
     steps = steps / steps.sum() * 2.0 * math.pi
     found: np.ndarray = np.concatenate([[0.0], np.cumsum(steps)[:-1]])
     return found
-
-
-def conifer_mesh(height: float = 9.0, seed: int = 11) -> list[PBRMesh]:
-    """The near rung: the engine's textured conifer.
-
-    Two meshes, not one: the trunk wears bark and the needle skirts wear an
-    alpha-masked needle card, and a tree of one material is a tree with bark
-    for foliage.
-    """
-    return meshes_from_gltf(foliage.conifer_glb(height, seed=seed))
-
-
-def impostor_mesh(height: float = 9.0, seed: int = 11) -> PBRMesh:
-    """The far rung: two crossed alpha cards, four triangles for a whole tree."""
-    return combined_mesh(meshes_from_gltf(
-        foliage.tree_billboard_glb(width=height * 0.65, height=height, seed=seed)))

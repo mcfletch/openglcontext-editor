@@ -36,11 +36,13 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from OpenGLContext.loaders.gltf.writer import SceneNode
+from OpenGLContext.loaders.gltf.writer import ReferencedImage, SceneNode
+from OpenGLContext.scenegraph.vegetation import treemesh
 from OpenGLContext.scenegraph.vegetation.cover import CoverSpecies
 from OpenGLContext.scenegraph.vegetation.field import TreeSpecies
 
 from OpenGLContext_editor.bake.bounds import BoundingBox
+from OpenGLContext_editor.bake.layers import InstanceLayer, yaw_quaternions
 
 #: Where a world keeps the files its trees are drawn from, relative to the
 #: tileset. A directory rather than the tileset's own, because a species is
@@ -201,20 +203,114 @@ class VegetationLayer:
     def _placed(self) -> dict[str, str]:
         """Every species file's place under the tileset, by its absolute path."""
         sources = [source for entry in self.species
-                   for source in (entry.mesh, entry.solidTexture,
-                                  entry.foliageTexture, entry.impostor)]
+                   for source in _files_of(entry)]
         for entry in self._cover_species():
             sources.extend(part for part in (entry.card, entry.clump) if part)
-        placed: dict[str, str] = {}
-        taken: set[str] = set()
-        for source in map(os.path.abspath, sources):
-            if source in placed:
+        return _places(sources)
+
+
+def _files_of(entry: TreeSpecies) -> tuple[str, ...]:
+    return (entry.mesh, entry.solidTexture, entry.foliageTexture, entry.impostor)
+
+
+def _places(sources: Sequence[str]) -> dict[str, str]:
+    """Where each file lands under the tileset, by its absolute path.
+
+    Under its own name, and where two files from different directories share
+    a name, the second and later take a number after it.
+    """
+    placed: dict[str, str] = {}
+    taken: set[str] = set()
+    for source in map(os.path.abspath, sources):
+        if source in placed:
+            continue
+        stem, extension = os.path.splitext(os.path.basename(source))
+        name, number = stem + extension, 1
+        while name in taken:
+            number += 1
+            name = '%s-%d%s' % (stem, number, extension)
+        taken.add(name)
+        placed[source] = '%s/%s' % (SPECIES_DIRECTORY, name)
+    return placed
+
+
+@dataclass
+class TreeInstanceLayer:
+    """Trees instanced into the tiles: each species' mesh near, its card far.
+
+    Where :class:`VegetationLayer` writes a table a viewer draws by camera
+    distance, this puts ordinary glTF into the tile tree, which any 3D Tiles
+    viewer draws. ``positions``, ``yaws``, ``heights`` and ``species_id`` are
+    as :class:`VegetationLayer`'s. A tile whose geometric error is
+    ``card_error`` or more holds the species' two crossed cards, four
+    triangles a tree; a finer one holds the meshes.
+
+    The pictures are written once, under the world's tree directory, and each
+    tile's materials name them. ``max_instances`` caps the trees one tile
+    writes, shared between the species.
+    """
+
+    positions: Any
+    heights: Any
+    species: Sequence[TreeSpecies]
+    card_error: float
+    yaws: Any = None
+    species_id: Any = None
+    max_instances: int = 4096
+    name: str = 'trees'
+
+    def __post_init__(self) -> None:
+        if not self.species:
+            raise ValueError("a tree layer needs at least one species")
+        self.positions = np.asarray(self.positions, dtype='d').reshape(-1, 3)
+        count = len(self.positions)
+        self.heights = np.asarray(self.heights, dtype='f4').reshape(-1)
+        self.yaws = (np.zeros(count) if self.yaws is None
+                     else np.asarray(self.yaws, dtype='d').reshape(-1))
+        self.species_id = (np.arange(count) % len(self.species)
+                           if self.species_id is None
+                           else np.asarray(self.species_id, dtype='i4').reshape(-1))
+        if not count == len(self.yaws) == len(self.heights) == len(self.species_id):
+            raise ValueError("a forest of %d trees needs as many yaws, heights and species"
+                             % (count,))
+        self._places = _places([source for entry in self.species
+                                for source in (entry.solidTexture, entry.foliageTexture,
+                                               entry.impostor)])
+        self._layers = []
+        for index, entry in enumerate(self.species):
+            mine = self.species_id == index
+            if not mine.any():
                 continue
-            stem, extension = os.path.splitext(os.path.basename(source))
-            name, number = stem + extension, 1
-            while name in taken:
-                number += 1
-                name = '%s-%d%s' % (stem, number, extension)
-            taken.add(name)
-            placed[source] = '%s/%s' % (SPECIES_DIRECTORY, name)
-        return placed
+            # The meshes are one metre tall, so an instance's scale is its height.
+            self._layers.append(InstanceLayer(
+                positions=self.positions[mine], rotations=yaw_quaternions(self.yaws[mine]),
+                scales=self.heights[mine],
+                lods=[(0.0, treemesh.near_meshes(entry, texture=self._picture)),
+                      (self.card_error, treemesh.card_mesh(entry, texture=self._picture))],
+                max_instances=max(1, self.max_instances // len(self.species)),
+                name=self.name))
+
+    @property
+    def tree_count(self) -> int:
+        return len(self.positions)
+
+    def _picture(self, path: str) -> ReferencedImage:
+        return ReferencedImage(self._places[os.path.abspath(path)])
+
+    def bounds(self) -> BoundingBox | None:
+        """Everything the forest stands in, with the trees' own height on it."""
+        box = BoundingBox.of_points(self.positions)
+        if box is None:
+            return None
+        top = (self.positions[:, 1] + self.heights).max()
+        return BoundingBox(box.minimum, (box.maximum[0], top, box.maximum[2]))
+
+    def content(self, region: BoundingBox, error: float) -> list[SceneNode]:
+        return [node for layer in self._layers for node in layer.content(region, error)]
+
+    def assets(self) -> dict[str, bytes]:
+        written: dict[str, bytes] = {}
+        for source, name in self._places.items():
+            with open(source, 'rb') as handle:
+                written[name] = handle.read()
+        return written
