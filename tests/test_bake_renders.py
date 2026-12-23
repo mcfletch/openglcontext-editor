@@ -104,28 +104,41 @@ def _on_the_ground(circuit, ahead):
     raise AssertionError("the circuit is on structures from end to end")
 
 
+def _greenness(pixels):
+    """How far each pixel of a patch is green past neutral."""
+    flat = pixels.reshape(-1, 3)
+    return flat[:, 1] - np.maximum(flat[:, 0], flat[:, 2])
+
+
 def _cast(pixels):
     """How green or how blue a patch of the frame is, past neutral.
 
     Both of the things that can be overhead have a cast: sky is blue and a
-    canopy is green. Tarmac has none, which is what makes this tell which way
-    up the frame is without assuming which of the two is up there.
+    canopy is green.
 
     The strongest tenth of the patch rather than its average, because the two
     casts *cancel*: blue sky between grey-green conifers averages out to a
-    neutral the same arithmetic gets from tarmac, and a frame full of both
-    then reads as a frame of road. What is being asked is whether anything up
-    there is sky or leaf, so what is measured is the pixels that are.
+    neutral. What is being asked is whether anything up there is sky or leaf,
+    so what is measured is the pixels that are.
     """
     flat = pixels.reshape(-1, 3)
-    green = flat[:, 1] - np.maximum(flat[:, 0], flat[:, 2])
     blue = flat[:, 2] - np.maximum(flat[:, 0], flat[:, 1])
-    return float(np.percentile(np.maximum(green, blue), 90))
+    return float(np.percentile(np.maximum(_greenness(pixels), blue), 90))
 
 
 def _rows(pixels, low, high):
     height = pixels.shape[0]
     return pixels[int(height * low):int(height * high)]
+
+
+def _upright(pixels):
+    """Whether sky or canopy is at the top of the frame and no leaf at the bottom.
+
+    The bottom is judged on green alone: tarmac in a tree's shadow is lit by
+    the blue sky, as the zone's captured probe holds it, and reads blue.
+    """
+    leaf_below = np.percentile(_greenness(_rows(pixels, 0.85, 1.0)), 90)
+    return _cast(_rows(pixels, 0.0, 0.08)) > 0.012 and leaf_below < 0.03
 
 
 class TestTheFrameThatComesBack:
@@ -139,21 +152,19 @@ class TestTheFrameThatComesBack:
         Not "the top is sky": a forest road has a canopy over it, and where
         this world is at its best the top of the frame is leaves. What is true
         either way is that the top of the frame is *coloured* -- blue sky or
-        green canopy -- and the bottom is the neutral grey of tarmac.
-
+        green canopy -- and the bottom is tarmac, with no leaf in it.
         """
-        above = _cast(_rows(rendered, 0.0, 0.08))
-        below = _cast(_rows(rendered, 0.85, 1.0))
-        assert above > 0.012, "the top of the frame is neither sky nor canopy"
-        assert below < 0.03, "the bottom of the frame is not tarmac"   # open sky tints it a little
+        assert _upright(rendered)
+
+    def test_an_upside_down_frame_is_told_apart(self, rendered) -> None:
+        assert not _upright(rendered[::-1])
 
     def test_the_road_is_underfoot(self, rendered) -> None:
         """Standing on the circuit, the bottom of the frame is tarmac: dark,
-        and grey rather than green."""
-        underfoot = _rows(rendered, 0.9, 1.0).reshape(-1, 3)
+        and not green."""
+        underfoot = _rows(rendered, 0.9, 1.0)
         assert underfoot.mean() < 0.35
-        greenness = underfoot[:, 1] - np.maximum(underfoot[:, 0], underfoot[:, 2])
-        assert abs(float(greenness.mean())) < 0.05
+        assert _greenness(underfoot).mean() < 0.05
 
     def test_the_ground_is_not_a_silhouette(self, rendered) -> None:
         """Lit geometry, not a flat unlit fill: the ground half varies."""
