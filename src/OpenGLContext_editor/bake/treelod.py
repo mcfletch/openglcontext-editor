@@ -29,7 +29,8 @@ def _pieces(positions: np.ndarray, triangles: np.ndarray) -> np.ndarray:
         label = label[label]
         if np.array_equal(before, label):
             break
-    return np.unique(label[triangles[:, 0]], return_inverse=True)[1].reshape(-1)
+    pieces: np.ndarray = np.unique(label[triangles[:, 0]], return_inverse=True)[1].reshape(-1)
+    return pieces
 
 
 def _mesh(source: PBRMesh, positions: Any, normals: Any, texcoords: Any, indices: Any) -> PBRMesh:
